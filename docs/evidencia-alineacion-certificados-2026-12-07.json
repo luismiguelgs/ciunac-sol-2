@@ -1,0 +1,177 @@
+[
+  {
+    "width": 320,
+    "fields": [
+      {
+        "name": "apellidos",
+        "top": 969,
+        "height": 44
+      },
+      {
+        "name": "nombres",
+        "top": 1064.25,
+        "height": 44
+      },
+      {
+        "name": "celular",
+        "top": 1159.5,
+        "height": 44
+      },
+      {
+        "name": "date",
+        "top": 1254.75,
+        "height": 44
+      }
+    ],
+    "doc": {
+      "top": 873.75,
+      "height": 44,
+      "width": 143.34375
+    },
+    "button": {
+      "top": 873.75,
+      "height": 44
+    },
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "fields": [
+      {
+        "name": "apellidos",
+        "top": 969.5,
+        "height": 44
+      },
+      {
+        "name": "nombres",
+        "top": 1064.75,
+        "height": 44
+      },
+      {
+        "name": "celular",
+        "top": 1160,
+        "height": 44
+      },
+      {
+        "name": "date",
+        "top": 1255.25,
+        "height": 44
+      }
+    ],
+    "doc": {
+      "top": 874.25,
+      "height": 44,
+      "width": 213.34375
+    },
+    "button": {
+      "top": 874.25,
+      "height": 44
+    },
+    "overflow": false
+  },
+  {
+    "width": 768,
+    "fields": [
+      {
+        "name": "apellidos",
+        "top": 708.5,
+        "height": 44
+      },
+      {
+        "name": "nombres",
+        "top": 708.5,
+        "height": 44
+      },
+      {
+        "name": "celular",
+        "top": 803.75,
+        "height": 44
+      },
+      {
+        "name": "date",
+        "top": 803.75,
+        "height": 44
+      }
+    ],
+    "doc": {
+      "top": 563.5,
+      "height": 44,
+      "width": 340.6875
+    },
+    "button": {
+      "top": 563.5,
+      "height": 44
+    },
+    "overflow": false
+  },
+  {
+    "width": 1024,
+    "fields": [
+      {
+        "name": "apellidos",
+        "top": 689.25,
+        "height": 44
+      },
+      {
+        "name": "nombres",
+        "top": 689.25,
+        "height": 44
+      },
+      {
+        "name": "celular",
+        "top": 784.5,
+        "height": 44
+      },
+      {
+        "name": "date",
+        "top": 784.5,
+        "height": 44
+      }
+    ],
+    "doc": {
+      "top": 563.5,
+      "height": 44,
+      "width": 511.34375
+    },
+    "button": {
+      "top": 563.5,
+      "height": 44
+    },
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "fields": [
+      {
+        "name": "apellidos",
+        "top": 689.25,
+        "height": 44
+      },
+      {
+        "name": "nombres",
+        "top": 689.25,
+        "height": 44
+      },
+      {
+        "name": "celular",
+        "top": 784.5,
+        "height": 44
+      },
+      {
+        "name": "date",
+        "top": 784.5,
+        "height": 44
+      }
+    ],
+    "doc": {
+      "top": 563.5,
+      "height": 44,
+      "width": 538.015625
+    },
+    "button": {
+      "top": 563.5,
+      "height": 44
+    },
+    "overflow": false
+  }
+]

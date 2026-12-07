@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-07",
+  "timezone": "America/Lima",
+  "base": "738d293 with existing local changes",
+  "scope": "Visual alignment in modules/solicitud-certificado/components/basic-data.tsx only",
+  "specification": {
+    "dedicated_request_spec": "not found; traceability pending",
+    "inventory": "../ciunac-specs/docs/inventario-portal.md: historical GAP-PORTAL-001; current local untracked request module exists",
+    "security_context": "SPEC-004 existing CERTIFICADO OTP used only for isolated QA; no security changes or acceptance closure"
+  },
+  "observed_gap": "Supplied screenshot shows detached lookup button and inconsistent control placement/sizes. Current workspace already has trailingAction integration and two-column personal fields; these existing changes were preserved.",
+  "change": "Scoped 44px input/select/date/search heights, 14px labels/text, consistent 24px gaps across cards and rows. No changes to shared components, request behavior, HTTP, masks, validators or route availability.",
+  "validation": [
+    {
+      "command": "node node_modules/eslint/bin/eslint.js modules/solicitud-certificado/components/basic-data.tsx",
+      "result": "passed"
+    },
+    {
+      "command": "node node_modules/typescript/bin/tsc --noEmit",
+      "result": "passed"
+    },
+    {
+      "command": "node test-results/qa-certificate-layout.mjs",
+      "result": "5/5 passed at widths 320,390,768,1024,1440",
+      "checks": [
+        "44px input, date and search height",
+        "document and search same top coordinate",
+        "paired personal fields align at desktop/tablet",
+        "no horizontal overflow",
+        "student lookup populates fields",
+        "date picker opens"
+      ]
+    }
+  ],
+  "evidence": "evidencia-alineacion-certificados-2026-12-07.json",
+  "screenshots": ".next-e2e/certificate-layout/{320,390,768,1024,1440}.png; desktop and mobile visually inspected",
+  "limitations": "next dev with mocked catalogs, OTP/mailer, lookup and fonts. No real student lookup, registrations or deployment; no full request acceptance claim."
+}

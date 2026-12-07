@@ -31,7 +31,7 @@ export function MySelect<T extends FieldValues, OptionType = unknown>({
   })
 
   return (
-    <Field data-invalid={fieldState.invalid} data-disabled={field.disabled} className="min-h-[70px]">
+    <Field data-invalid={fieldState.invalid} data-disabled={field.disabled} className="min-h-[70px] min-w-0">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Select<string>
         name={field.name}
@@ -43,11 +43,11 @@ export function MySelect<T extends FieldValues, OptionType = unknown>({
         <SelectTrigger id={id} ref={fieldRef} onBlur={field.onBlur}
           aria-invalid={fieldState.invalid}
           aria-describedby={[description && `${id}-description`, fieldState.error && `${id}-error`].filter(Boolean).join(' ') || undefined}
-          className="w-full overflow-hidden">
-          <SelectValue placeholder={placeholder} className="text-ellipsis" />
+          className="w-full min-w-0 overflow-hidden">
+          <SelectValue placeholder={placeholder} className="min-w-0 truncate" />
         </SelectTrigger>
-        <SelectContent className="w-full min-w-[300px]">
-          {items.map((item) => <SelectItem key={item.value} value={item.value} className="py-2">{item.label}</SelectItem>)}
+        <SelectContent className="min-w-[min(300px,calc(100vw-2rem))]">
+          {items.map((item) => <SelectItem key={item.value} value={item.value} className="py-2 whitespace-normal">{item.label}</SelectItem>)}
         </SelectContent>
       </Select>
       {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}

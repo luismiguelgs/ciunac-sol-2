@@ -82,6 +82,24 @@ describe('CA-AN-016..019/030: explicit academic category', () => {
 })
 
 describe('CA-AN-031..033: identity document upload', () => {
+  it.each(['documento.png', 'DOCUMENTO.PNG'])('forwards a real PNG unchanged and confirms upload: %s', async (name) => {
+    const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=', 'base64')
+    const file = new File([bytes], name, { type: 'image/png' })
+    const response = await upload(uploadRequest(file))
+    expect(response.status).toBe(200)
+    expect(ciunacRequest).toHaveBeenCalledTimes(1)
+    const forwarded = (vi.mocked(ciunacRequest).mock.calls[0][1]?.body as FormData).get('file') as File
+    expect(forwarded.name).toBe(name)
+    expect(forwarded.type).toBe('image/png')
+    expect(Buffer.from(await forwarded.arrayBuffer())).toEqual(bytes)
+    expect(await readUploadProof()).toMatchObject({ documentNumber: '00000000', viewLink: drive.viewLink })
+  })
+  it('rejects a renamed file with a false PNG signature before forwarding', async () => {
+    const file = new File(['%PDF-1.7\nnot-a-png'], 'documento.png', { type: 'image/png' })
+    expect((await upload(uploadRequest(file))).status).toBe(400)
+    expect(ciunacRequest).not.toHaveBeenCalled()
+    expect(await readUploadProof()).toBeNull()
+  })
   it('uploads only to DNIS and binds the returned viewLink to email/document', async () => {
     const response = await upload(uploadRequest())
     expect(response.status).toBe(200)

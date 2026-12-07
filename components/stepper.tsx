@@ -8,9 +8,10 @@ interface StepperProps {
     steps: string[]; // Array de las etiquetas de cada paso
     children: React.ReactNode[]; // El contenido de cada paso
     activeStep: number; // El paso actual
+    sectioned?: boolean;
 }
 
-export const Stepper: React.FC<StepperProps> = ({ steps, children, activeStep}) => {
+export const Stepper: React.FC<StepperProps> = ({ steps, children, activeStep, sectioned = false }) => {
     // Calculamos el ancho de cada sección basado en el número de pasos
     const stepWidth = `${100 / steps.length}%`;
     
@@ -20,28 +21,28 @@ export const Stepper: React.FC<StepperProps> = ({ steps, children, activeStep}) 
             <div className="flex justify-center items-center relative w-full px-2 md:px-4">
                 <div className="relative w-full max-w-2xl">
                     {/* Línea de fondo que atraviesa todos los pasos */}
-                    <div className="absolute top-4 md:top-5 left-[20px] md:left-[25px] right-[20px] md:right-[25px] h-[2px] bg-border" />
+                    <div className="absolute top-4 h-0.5 bg-border md:top-5"
+                        style={{ left: `calc(${stepWidth} / 2)`, right: `calc(${stepWidth} / 2)` }} />
                     
                     {/* Línea de progreso que muestra hasta dónde ha avanzado */}
                     <div 
-                        className="absolute top-4 md:top-5 left-[20px] md:left-[25px] h-[2px] bg-primary transition-all duration-300 ease-in-out" 
-                        style={{ width: `calc(${(activeStep / (steps.length - 1)) * 100}% - ${activeStep === steps.length - 1 ? 40 : 20}px)` }}
+                        className="absolute top-4 h-0.5 bg-primary transition-all duration-300 ease-in-out md:top-5"
+                        style={{ left: `calc(${stepWidth} / 2)`, width: `${activeStep * 100 / steps.length}%` }}
                     />
                     
                     {/* Contenedor de los círculos */}
                     <div className="flex justify-between w-full relative z-10">
                         {steps.map((label, index) => (
-                        <div key={index} className="flex flex-col items-center" style={{ width: stepWidth }}>
+                        <div key={index} aria-current={index === activeStep ? "step" : undefined} className="flex min-w-0 flex-col items-center" style={{ width: stepWidth }}>
                             {/* Círculo del paso */}
                             <div
-                            className={`w-8 md:w-10 h-8 md:h-10 flex items-center justify-center rounded-full border-2 bg-background
-                                ${index < activeStep ? "border-primary bg-primary text-primary-foreground" : 
-                                  index === activeStep ? "border-primary bg-primary text-primary-foreground" : 
-                                  "border-muted-foreground text-muted-foreground"}`}
+                            className={`flex size-8 items-center justify-center rounded-full border-2 md:size-10
+                                ${index <= activeStep ? "border-primary bg-primary text-primary-foreground" :
+                                  "border-muted-foreground bg-background text-muted-foreground"}`}
                             >
                             {index + 1}
                             </div>
-                            <span className="mt-2 text-xs md:text-sm text-center min-h-[40px] px-1">{label}</span>
+                            <span className={`mt-2 px-1 text-center text-xs md:text-sm${sectioned ? "" : " min-h-[40px]"}`}>{label}</span>
                         </div>
                         ))}
                     </div>
@@ -49,7 +50,7 @@ export const Stepper: React.FC<StepperProps> = ({ steps, children, activeStep}) 
             </div>
 
             {/* Contenido del paso actual */}
-            <div className="mt-8 p-4 border rounded">
+            <div className={sectioned ? "mt-6 min-w-0 sm:mt-8" : "mt-8 rounded border p-4"}>
                 {children[activeStep]}
             </div>           
         </div>

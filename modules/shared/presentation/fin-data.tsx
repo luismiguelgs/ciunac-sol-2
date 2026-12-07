@@ -68,6 +68,7 @@ function VoucherExample(props: VoucherExampleProps) {
             alt=""
             width={props.width}
             height={props.height}
+            unoptimized
             className="h-full w-full object-cover"
             style={{ objectPosition: props.thumbnailPosition }}
             sizes="(max-width: 768px) 40vw, 160px"
@@ -90,6 +91,7 @@ function VoucherExample(props: VoucherExampleProps) {
           alt={props.alt}
           width={props.width}
           height={props.height}
+          unoptimized
           className="max-h-[72vh] w-full rounded-md object-contain"
           sizes="(max-width: 1024px) 90vw, 896px"
         />
@@ -155,78 +157,69 @@ export default function FinData({
 
   return (
     <FormProvider {...form}>
-      <div className="relative overflow-hidden">
-        <div
-          className="pointer-events-none absolute inset-0 select-none"
-          style={{
-            backgroundImage: 'url(/images/pago.png)',
-            backgroundRepeat: 'no-repeat',
-            backgroundPosition: 'bottom left',
-            backgroundSize: '380px 380px',
-            opacity: 0.1,
-          }}
-        />
-        <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="relative z-10 flex flex-col gap-6 p-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <VoucherExamples />
-            <div className="flex flex-col gap-4">
-              <MySelect
-                name="pago"
-                control={form.control}
-                label="Monto pagado"
-                placeholder="Selecciona el monto pagado"
-                options={paymentOptions}
-              />
-              <InputField
-                label="Numero de voucher"
-                name="numero_voucher"
-                disabled={!requiresVoucher}
-                control={form.control}
-                description="Ingresa solo numeros. Debe tener 15 digitos."
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={15}
-                placeholder="Ingresar su numero de voucher..."
-              />
-              <DatePicker
-                control={form.control}
-                name="fecha_pago"
-                disabled={!requiresVoucher}
-                label="Fecha de Pago"
-                description="Seleccione su fecha de pago"
-              />
-              <MyAlert
-                title="Atencion"
-                description={attentionText}
-              />
-            </div>
-            <div className="flex flex-col gap-4">
-              <UploadImage
-                form={form}
-                field="img_voucher"
-                label="Voucher de pago"
-                dni={documentNumber}
-                folder="vouchers"
-                disabled={!requiresVoucher}
-              />
-              <Alert className="mt-4" variant={form.formState.errors.img_voucher ? 'destructive' : 'default'}>
-                <AlertTitle>Subida de Archivos</AlertTitle>
-                <CloudUpload className="mr-2 h-4 w-4" />
-                <AlertDescription>
-                  {form.formState.errors.img_voucher?.message
-                    ?? 'Luego de buscar el archivo se subira al servidor para su revision. Se aceptan formatos *.jpg *.png *.pdf.'}
-                </AlertDescription>
-              </Alert>
-            </div>
+      <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+        <div className="grid items-start gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="min-w-0 space-y-4 [&_[data-slot=input]]:h-9 [&_[data-slot=select-trigger]]:h-9 [&_[data-slot=popover-trigger]]:h-9">
+            <MySelect
+              name="pago"
+              control={form.control}
+              label="Monto pagado"
+              placeholder="Selecciona el monto pagado"
+              options={paymentOptions}
+            />
+            <InputField
+              label="Numero de voucher"
+              name="numero_voucher"
+              disabled={!requiresVoucher}
+              control={form.control}
+              description="Ingresa solo numeros. Debe tener 15 digitos."
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={15}
+              placeholder="Ingresar su numero de voucher..."
+            />
+            <DatePicker
+              control={form.control}
+              name="fecha_pago"
+              disabled={!requiresVoucher}
+              label="Fecha de Pago"
+              description="Seleccione su fecha de pago"
+            />
+            <MyAlert
+              title="Atencion"
+              description={attentionText}
+            />
           </div>
-          <StepperControl
-            activeStep={activeStep}
-            steps={steps}
-            setActiveStep={setActiveStep}
-            type="submit"
-          />
-        </form>
-      </div>
+          <div className="min-w-0 space-y-4">
+            <UploadImage
+              form={form}
+              field="img_voucher"
+              label="Voucher de pago"
+              dni={documentNumber}
+              folder="vouchers"
+              disabled={!requiresVoucher}
+            />
+            <Alert variant={form.formState.errors.img_voucher ? 'destructive' : 'default'}>
+              <AlertTitle>Subida de Archivos</AlertTitle>
+              <CloudUpload className="mr-2 h-4 w-4" />
+              <AlertDescription>
+                {form.formState.errors.img_voucher?.message
+                  ?? 'Luego de buscar el archivo se subira al servidor para su revision. Se aceptan formatos *.jpg *.png *.pdf.'}
+              </AlertDescription>
+            </Alert>
+          </div>
+          <div className="min-w-0 md:col-span-2 lg:col-span-1">
+            <VoucherExamples />
+          </div>
+        </div>
+        <StepperControl
+          activeStep={activeStep}
+          steps={steps}
+          setActiveStep={setActiveStep}
+          type="submit"
+          size="lg"
+        />
+      </form>
     </FormProvider>
   )
 }

@@ -310,6 +310,22 @@ test('CA-AN-018/031..034: PG uploads before summary, then registers with null ac
   expect(event.body).not.toHaveProperty('Direccion')
 })
 
+test('CA-AN-031/032: a PNG uploads and advances to the registration summary', async ({ page }) => {
+  await fillBasicData(page, '00000006')
+  await page.getByRole('combobox', { name: 'Tipo de alumno', exact: true }).click()
+  await page.getByRole('option', { name: 'Público general', exact: true }).click()
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+  await page.getByLabel('Archivo del documento', { exact: true }).setInputFiles({
+    name: 'documento-prueba.PNG', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=', 'base64'),
+  })
+  await expect(page.getByAltText('Vista previa del documento seleccionado')).toBeVisible()
+  const uploaded = page.waitForResponse(response => response.url().endsWith('/api/solicitud-nuevo/documento') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Subir documento y continuar', exact: true }).click()
+  expect((await uploaded).status()).toBe(200)
+  await expect(page.getByText('Formulario de consentimiento', { exact: true })).toBeVisible()
+})
+
 test('CA-AN-031/032: document selection, removal, drop and upload failure remain recoverable', async ({ page }) => {
   await fillBasicData(page, '00000006')
   await page.getByRole('combobox', { name: 'Tipo de alumno', exact: true }).click()

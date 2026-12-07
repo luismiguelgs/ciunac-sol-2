@@ -12,6 +12,7 @@ import { ciunacRequest } from '@/modules/security/server/ciunac-client'
 import { getNewStudentPrograms } from '@/modules/solicitud-nuevo/infrastructure/server/q10-program.repository'
 import { createOtpChallenge } from '@/modules/security/server/otp'
 import { readUploadProof, readRegistrationProof } from '@/modules/solicitud-nuevo/infrastructure/server/flow-session'
+import { MAX_VOUCHER_FILE_BYTES } from '@/modules/shared/domain/voucher-file-policy'
 
 vi.mock('@/auth', () => ({ signIn: vi.fn() }))
 vi.mock('@/modules/solicitud-nuevo/infrastructure/server/flow-session', () => ({ readUploadProof: vi.fn(), readRegistrationProof: vi.fn(), saveRegistrationProof: vi.fn() }))
@@ -38,6 +39,13 @@ function request(path: string, body: object, origin = 'https://portal.test') {
     headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) })
 }
 const context = () => ({ params: Promise.resolve({ path: ['q10', 'estudiantes'] }) })
+const voucherContext = { params: Promise.resolve({ path: ['upload', 'vouchers'] }) }
+
+function voucherRequest(form: FormData, origin = 'https://portal.test') {
+  return new NextRequest('https://portal.test/api/ciunac/upload/vouchers', {
+    method: 'POST', headers: { origin }, body: form,
+  })
+}
 beforeEach(() => {
   vi.stubEnv('APP_BASE_URL', 'https://portal.test')
   vi.stubEnv('OTP_SESSION_SECRET', secret)
@@ -47,6 +55,85 @@ beforeEach(() => {
   vi.mocked(readRegistrationProof).mockResolvedValue(null)
   vi.mocked(readUploadProof).mockResolvedValue({ id: 'test-file', name: 'test.pdf', documentType: 'DNI', documentNumber: '00000000', viewLink: body.imgDoc, email: verified.email, expiresAt: Date.now() + 900000 })
   vi.mocked(getNewStudentPrograms).mockResolvedValue([{ code: 'TEST', name: 'Programa de prueba' }])
+})
+
+describe('TEST-SEG-009: shared voucher upload', () => {
+  it.each(['CERTIFICADO', 'CONSTANCIA', 'UBICACION'] as const)('forwards the validated voucher from %s', async (purpose) => {
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose })
+    const form = new FormData()
+    const content = '%PDF-1.7\nsynthetic voucher'
+    form.set('file', new File([content], 'voucher.pdf', { type: 'application/pdf' }))
+    form.set('nombre', 'VOUCHER_PRUEBA')
+    vi.mocked(ciunacRequest).mockImplementationOnce(async (_path, options) => {
+      if (!(options?.body instanceof FormData)) throw new SecurityError('UPSTREAM_ERROR', 503, 'Multipart missing')
+      return { id: 'test-voucher' }
+    })
+
+    const response = await proxy(voucherRequest(form), voucherContext)
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ id: 'test-voucher' })
+    expect(ciunacRequest).toHaveBeenCalledExactlyOnceWith('upload/vouchers', { method: 'POST', body: expect.any(FormData) })
+    const sent = vi.mocked(ciunacRequest).mock.calls[0][1]?.body as FormData
+    const file = sent.get('file') as File
+    expect(file.name).toBe('voucher.pdf')
+    expect(await file.text()).toBe(content)
+    expect(sent.get('nombre')).toBe('VOUCHER_PRUEBA')
+  })
+
+  it('rejects invalid vouchers before sending them upstream', async () => {
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'CERTIFICADO' })
+    const form = new FormData()
+    form.set('file', new File(['not a PDF'], 'voucher.pdf', { type: 'application/pdf' }))
+    expect((await proxy(voucherRequest(form), voucherContext)).status).toBe(400)
+
+    form.set('file', new File([new Uint8Array(MAX_VOUCHER_FILE_BYTES + 256 * 1024 + 1)], 'voucher.pdf', { type: 'application/pdf' }))
+    const oversized = voucherRequest(form)
+    expect(oversized.headers.has('content-length')).toBe(false)
+    expect((await proxy(oversized, voucherContext)).status).toBe(413)
+    expect((await proxy(request('/api/ciunac/upload/vouchers', {}), voucherContext)).status).toBe(415)
+    expect(ciunacRequest).not.toHaveBeenCalled()
+  })
+
+  it('applies session and origin checks before forwarding vouchers', async () => {
+    const form = new FormData()
+    expect((await proxy(voucherRequest(form), voucherContext)).status).toBe(401)
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'BECA' })
+    expect((await proxy(voucherRequest(form), voucherContext)).status).toBe(403)
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'CERTIFICADO' })
+    expect((await proxy(voucherRequest(form, 'https://another.test'), voucherContext)).status).toBe(403)
+    expect(ciunacRequest).not.toHaveBeenCalled()
+  })
+})
+
+describe('TEST-SEG-009: feature validation at the route boundary', () => {
+  const requestContext = { params: Promise.resolve({ path: ['solicitudes'] }) }
+
+  it('validates certificate type and current price before forwarding', async () => {
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'CERTIFICADO' })
+    const certificate = { estudianteId: 'test-student', tipoSolicitudId: 1, idiomaId: 1, nivelId: 1,
+      estadoId: 1, periodo: '2026-12', alumnoCiunac: false, pago: 0, digital: false }
+    expect((await proxy(request('/api/ciunac/solicitudes', { ...certificate, tipoSolicitudId: 7 }), requestContext)).status).toBe(403)
+    expect(ciunacRequest).not.toHaveBeenCalled()
+
+    vi.mocked(ciunacRequest).mockResolvedValueOnce([{ id: 1, solicitud: 'Prueba', precio: 20 }])
+    expect((await proxy(request('/api/ciunac/solicitudes', certificate), requestContext)).status).toBe(409)
+    expect(ciunacRequest).toHaveBeenCalledExactlyOnceWith('tipossolicitud')
+
+    vi.mocked(ciunacRequest).mockResolvedValueOnce([{ id: 1, solicitud: 'Prueba', precio: 0 }])
+      .mockResolvedValueOnce({ id: 'test-request' })
+    expect((await proxy(request('/api/ciunac/solicitudes', certificate), requestContext)).status).toBe(200)
+    expect(ciunacRequest).toHaveBeenLastCalledWith('solicitudes', { method: 'POST', body: certificate })
+  })
+
+  it('blocks unfinished writes at the portal instead of sending an empty body', async () => {
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'BECA' })
+    expect((await proxy(request('/api/ciunac/solicitudbecas', {}), { params: Promise.resolve({ path: ['solicitudbecas'] }) })).status).toBe(403)
+    expect((await proxy(request('/api/ciunac/upload/becas', {}), { params: Promise.resolve({ path: ['upload', 'becas'] }) })).status).toBe(403)
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'UBICACION' })
+    expect((await proxy(request('/api/ciunac/solicitudes', { request: { tipoSolicitudId: 7 } }), requestContext)).status).toBe(403)
+    expect(ciunacRequest).not.toHaveBeenCalled()
+  })
 })
 
 describe('NUEVO OTP bridge and legacy compatibility', () => {

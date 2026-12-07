@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
-import { format, getMonth, getYear, isValid, setMonth, setYear } from 'date-fns'
+import { format, getMonth, getYear, isValid, parseISO, setMonth, setYear } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { Calendar as CalendarIcon } from 'lucide-react'
 import { useController, type Control, type FieldValues, type Path } from 'react-hook-form'
@@ -20,6 +20,8 @@ interface DatePickerProps<T extends FieldValues> {
   startYear?: number
   endYear?: number
   disabled?: boolean
+  valueFormat?: 'date' | 'iso-date'
+  maxDate?: Date
 }
 
 const months = [
@@ -40,15 +42,16 @@ function DatePickerDayButton(props: ComponentProps<typeof CalendarDayButton>) {
 }
 
 export function DatePicker<T extends FieldValues>({
-  control, name, label, description, disabled,
+  control, name, label, description, disabled, valueFormat = 'date', maxDate,
   startYear = getYear(new Date()) - 80,
-  endYear = getYear(new Date()),
+  endYear = getYear(maxDate ?? new Date()),
 }: DatePickerProps<T>) {
   const id = useId()
   const { field: { ref: fieldRef, ...field }, fieldState } = useController({ control, name, disabled })
   const value: unknown = field.value
-  const selectedDate = value instanceof Date && isValid(value) ? value : undefined
-  const [currentMonth, setCurrentMonth] = useState<Date>(() => selectedDate ?? new Date())
+  const fieldDate = valueFormat === 'iso-date' && typeof value === 'string' ? parseISO(value) : value
+  const selectedDate = fieldDate instanceof Date && isValid(fieldDate) ? fieldDate : undefined
+  const [currentMonth, setCurrentMonth] = useState<Date>(() => selectedDate ?? maxDate ?? new Date())
   const [open, setOpen] = useState(false)
   const years = Array.from({ length: Math.max(0, endYear - startYear + 1) }, (_, index) => String(startYear + index))
   const describedBy = [description && `${id}-description`, fieldState.error && `${id}-error`].filter(Boolean).join(' ') || undefined
@@ -60,7 +63,7 @@ export function DatePicker<T extends FieldValues>({
         open={open && !field.disabled}
         onOpenChange={(nextOpen) => {
           setOpen(nextOpen)
-          if (nextOpen) setCurrentMonth(selectedDate ?? new Date())
+          if (nextOpen) setCurrentMonth(selectedDate ?? maxDate ?? new Date())
           else field.onBlur()
         }}
       >
@@ -117,13 +120,14 @@ export function DatePicker<T extends FieldValues>({
             selected={selectedDate}
             onSelect={(date) => {
               if (date) setCurrentMonth(date)
-              field.onChange(date ?? null)
+              field.onChange(valueFormat === 'iso-date' ? (date ? format(date, 'yyyy-MM-dd') : '') : (date ?? null))
               if (date) setOpen(false)
             }}
             month={currentMonth}
             onMonthChange={setCurrentMonth}
             startMonth={new Date(startYear, 0)}
-            endMonth={new Date(endYear, 11)}
+            endMonth={maxDate ?? new Date(endYear, 11)}
+            disabled={maxDate ? { after: maxDate } : undefined}
             autoFocus
             locale={es}
           />

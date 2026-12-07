@@ -9,7 +9,7 @@ import {
   validateCiunacProxyResponse,
 } from '@/app/api/ciunac/proxy-validation'
 import { ciunacRequest } from '@/modules/security/server/ciunac-client'
-import { assertTrustedOrigin } from '@/modules/security/server/request-security'
+import { assertTrustedOrigin, readJsonBody } from '@/modules/security/server/request-security'
 import { handleSecurityRoute } from '@/modules/security/server/responses'
 import {
   readConsultationSessionFromRequest,
@@ -18,7 +18,8 @@ import {
 import { SecurityError } from '@/modules/security/server/security-error'
 import { readNewStudentVerifiedSession } from '@/modules/security/server/new-student-session'
 import { registerNewStudentOnServer } from '@/modules/solicitud-nuevo/infrastructure/server/registration'
-import type { Q10StudentRequestDto } from '@/modules/solicitud-nuevo/infrastructure/q10-api.schemas'
+import { validateNewStudentRequest } from '@/modules/solicitud-nuevo/server'
+import { validateCertificateRequest } from '@/modules/solicitud-certificado/server'
 
 export const runtime = 'nodejs'
 
@@ -47,10 +48,13 @@ async function handle(request: NextRequest, context: RouteContext, method: Ciuna
     assertCiunacProxyAccess(operation, verified, consultation)
     if (method !== 'GET') assertTrustedOrigin(request)
 
-    const body = await validateCiunacProxyBody(request, method, operation, verified)
     if (operation === 'new-student.create' && verified) {
-      return NextResponse.json(await registerNewStudentOnServer(body as Q10StudentRequestDto, verified))
+      const body = await validateNewStudentRequest(await readJsonBody(request), verified)
+      return NextResponse.json(await registerNewStudentOnServer(body, verified))
     }
+    const body = operation === 'request.create' && verified?.purpose === 'CERTIFICADO'
+      ? await validateCertificateRequest(await readJsonBody(request))
+      : await validateCiunacProxyBody(request, method, operation, verified)
     const data = await ciunacRequest<unknown>(path, { method, body })
     validateCiunacProxyResponse(operation, data, verified)
 
