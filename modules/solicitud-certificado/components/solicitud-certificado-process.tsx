@@ -64,13 +64,10 @@ export default function SolicitudCertificadoProcess({ email, catalogs }: Props) 
 
   return (
     <div className="px-2 py-6 sm:px-4 sm:py-8">
-      <Stepper steps={STEPS} activeStep={activeStep} sectioned>
+      <Stepper steps={STEPS} activeStep={activeStep} sectioned className="lg:max-w-6xl">
         <BasicData
-          activeStep={activeStep}
-          steps={STEPS}
           catalogs={catalogs}
           defaultData={basicData}
-          setActiveStep={setActiveStep}
           handleNext={handleBasicData}
         />
         <FinData

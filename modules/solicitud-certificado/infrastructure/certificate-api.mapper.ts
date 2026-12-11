@@ -72,6 +72,7 @@ export function toCertificateStudentLookup(dto: CertificateStudentLookupResponse
     names: dto.nombres,
     lastNames: dto.apellidos,
     phone: dto.celular,
+    birthDate: dto.fechaNacimiento,
   }
 }
 

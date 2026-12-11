@@ -1,3 +1,4 @@
+import { birthDateSchema } from '@/modules/shared/application/birth-date.schema'
 import { paymentRequestFields, validatePaymentRequest } from '@/modules/shared/infrastructure/api/payment-fields'
 import { z } from 'zod'
 import { CERTIFICATE_LEVEL_IDS, CERTIFICATE_TYPE_IDS } from '../model'
@@ -15,6 +16,7 @@ const amount = z.union([
   z.string().trim().min(1).transform(Number),
 ]).refine((value) => Number.isFinite(value) && value >= 0)
 const certificateTypeId = z.literal(CERTIFICATE_TYPE_IDS)
+const isoDateTime = z.iso.datetime({ offset: true })
 
 export const certificateMutationResponseSchema = z.object({
   id: stringId,
@@ -25,6 +27,14 @@ export const certificateStudentLookupResponseSchema = z.object({
   nombres: z.string().trim().min(1),
   apellidos: z.string().trim().min(1),
   celular: z.string().trim().nullish().transform((value) => value && /^\d{9}$/.test(value) ? value : ''),
+  fechaNacimiento: z.unknown().transform((value) => {
+    if (typeof value !== 'string') return ''
+    const text = value.trim()
+    // Keep the calendar date from the student record across time zones.
+    const date = isoDateTime.safeParse(text).success ? text.slice(0, 10) : text
+    const parsed = birthDateSchema.safeParse(date)
+    return parsed.success ? parsed.data : ''
+  }).default(''),
 }).passthrough()
 
 export const certificateRequestDtoSchema = z.object({

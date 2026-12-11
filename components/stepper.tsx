@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 // Definir las props que el componente Stepper recibirá
 interface StepperProps {
@@ -9,14 +10,15 @@ interface StepperProps {
     children: React.ReactNode[]; // El contenido de cada paso
     activeStep: number; // El paso actual
     sectioned?: boolean;
+    className?: string;
 }
 
-export const Stepper: React.FC<StepperProps> = ({ steps, children, activeStep, sectioned = false }) => {
+export const Stepper: React.FC<StepperProps> = ({ steps, children, activeStep, sectioned = false, className }) => {
     // Calculamos el ancho de cada sección basado en el número de pasos
     const stepWidth = `${100 / steps.length}%`;
     
     return (
-        <div className="w-full max-w-5xl mx-auto p-2">
+        <div className={cn("w-full max-w-5xl mx-auto p-2", className)}>
             {/* Encabezado del Stepper */}
             <div className="flex justify-center items-center relative w-full px-2 md:px-4">
                 <div className="relative w-full max-w-2xl">

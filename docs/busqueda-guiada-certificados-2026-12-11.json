@@ -1,0 +1,47 @@
+{
+  "fecha": "2026-12-11",
+  "zona": "America/Lima",
+  "basePortal": "db0839c",
+  "revisionDocumental": "pendiente de versionar",
+  "spec": "../../ciunac-specs/specs/005-solicitud-certificados/spec.md",
+  "plan": "../../ciunac-specs/specs/005-solicitud-certificados/plan.md",
+  "tareas": "../../ciunac-specs/specs/005-solicitud-certificados/tasks.md",
+  "trazabilidad": ["HU-SC-001", "CA-SC-001", "CA-SC-002", "CA-SC-006", "CA-SC-007", "TASK-SC-002", "TASK-SC-005", "TASK-SC-006", "TASK-SC-007", "TASK-SC-008"],
+  "brecha": "La búsqueda obligatoria de ficha comparte pantalla con todos los campos y parece opcional. El aviso sobre los nombres aparece lejos de estos campos y los datos académicos se muestran aun cuando no corresponden.",
+  "planLocal": "Aplicar el boceto B aprobado. Buscar dentro de Datos básicos y, con ficha encontrada, revisar datos, elegir el certificado y continuar al pago. Cambiar el documento vuelve a la búsqueda y descarta datos personales y académicos de esa ficha. Verificar recuperación de borrador, ausencia de ficha, error y reintento, teclado y disposición móvil.",
+  "contrato": "API-SEG-004 observado. Se mantienen el endpoint, los estados de respuesta y las validaciones existentes.",
+  "anchoEscritorio": {
+    "trazabilidad": ["HU-SC-001", "CA-SC-001", "CA-SC-002", "TASK-SC-005"],
+    "brecha": "La revisión de Datos Básicos se limita a 768 px y el asistente a 1024 px incluso en pantallas amplias. Esto deja anchos distintos entre pasos y reduce el espacio disponible para los controles.",
+    "plan": "Ampliar el contenedor exclusivo de Certificados hasta 1152 px a partir de 1024 px y alinear los tres pasos a ese ancho. Mantener la tarjeta de búsqueda compacta y conservar la disposición anterior por debajo de 1024 px.",
+    "evidencia": {
+      "navegador": "6 pruebas de Certificados aprobadas en Edge. El recorrido de diseño midió la búsqueda, la revisión, el pago con voucher y el resumen en 390 × 844, 768 × 1024, 1024 × 768, 1366 × 768 y 1920 × 1080. El contenido quedó centrado y sin desplazamiento horizontal en todos los tamaños. Revisión, Pago y Finalizar midieron 1136 px de contenido a 1366 y 1920 px, dentro del contenedor de 1152 px con su margen interno.",
+      "capturas": ["certificados-datos-basicos-1366.png", "certificados-pago-1366.png", "certificados-finalizar-1366.png", "certificados-busqueda-390.png", "certificados-datos-basicos-390.png"],
+      "controles": ["ESLint de los archivos afectados", "TypeScript sin emitir", "Compilación aislada", "git diff --check"],
+      "alcance": "Verificación local con proveedores simulados. Despliegue pendiente."
+    }
+  },
+  "precargaNacimiento": {
+    "trazabilidad": ["CA-SC-001", "CA-SC-006", "TASK-SC-006", "TASK-SC-007", "TEST-SC-006"],
+    "brecha": "El cliente de Certificados descartaba fechaNacimiento al convertir la ficha recuperada, aunque el proveedor incluye la columna de fecha de nacimiento en el objeto consultado.",
+    "plan": "Precargar la fecha válida conservando el día registrado. Si falta o no es válida, permitir completar el campo y exigir una fecha válida al avanzar. Alcance limitado al consumidor de Certificados, sin cambios HTTP.",
+    "evidencia": {
+      "cliente": "106 pruebas de Vitest aprobadas. TEST-SC-006 reproduce la omisión antes del cambio y comprueba fechas ISO válidas, marcas de tiempo sin cambio de día y fechas ausentes, nulas, inválidas o futuras.",
+      "navegador": "5 pruebas de Certificados aprobadas en Edge. Una ficha ficticia con fecha registrada permite avanzar sin capturarla y conserva la fecha al guardar. Una ficha sin fecha exige completarla y el cambio de documento carga solamente la fecha de la ficha recién consultada.",
+      "controles": ["ESLint de los archivos afectados", "Compilación aislada con TypeScript", "git diff --check"],
+      "alcance": "Verificación local con proveedor simulado. No se consultó la ficha reportada en producción. Despliegue pendiente."
+    }
+  },
+  "evidencia": {
+    "alcance": "Aceptación local del cambio en Datos Básicos de Solicitud de Certificados con proveedores simulados. Despliegue pendiente.",
+    "navegador": {
+      "pruebas": "tests/e2e/certificates.spec.ts",
+      "resultado": "5 pruebas aprobadas en Edge. Se comprobó la búsqueda exitosa y sin coincidencias, el contacto de Matrícula, el reintento con el documento conservado, el cambio de documento, el foco por teclado y el regreso desde Pago con el borrador intacto. También se verificaron el avance con y sin pago y la visualización condicional de los datos de la UNAC.",
+      "capturas": [
+        "busqueda-escritorio.png y revision-escritorio.png a 1280 × 720",
+        "busqueda-movil.png y revision-movil.png a 390 × 844"
+      ]
+    },
+    "controles": ["99 pruebas de Vitest aprobadas", "ESLint de los tres archivos modificados de aplicación y prueba", "TypeScript sin emitir", "Compilación aislada", "git diff --check"]
+  }
+}

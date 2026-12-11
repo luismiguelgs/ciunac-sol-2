@@ -66,6 +66,7 @@ export type CertificateStudentLookup = {
   names: string
   lastNames: string
   phone: string
+  birthDate: string
 }
 
 export type CertificateCargo = {

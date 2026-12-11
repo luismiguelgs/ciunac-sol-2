@@ -33,8 +33,25 @@ describe('TEST-SC-006: certificate student lookup', () => {
 
     await expect(findCertificateStudent('00000002')).resolves.toEqual({
       id: 'existing-student', names: 'Alumno', lastNames: 'Prueba', phone: expectedPhone,
+      birthDate: '',
     })
     expect(fetch).toHaveBeenCalledWith('/api/ciunac/estudiantes/buscar/00000002', expect.objectContaining({ method: 'GET' }))
+  })
+
+  it.each([
+    ['2000-02-29', '2000-02-29'],
+    ['2000-02-29T00:00:00.000Z', '2000-02-29'],
+    ['2000-02-29T23:00:00-05:00', '2000-02-29'],
+    ['2001-02-29', ''],
+    ['2000-02-29Ttexto', ''],
+    ['9999-12-31', ''],
+    [null, ''],
+  ])('preserves the student and fills a valid stored birth date (%s)', async (fechaNacimiento, birthDate) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      id: 'existing-student', nombres: 'Alumno', apellidos: 'Prueba', celular: null, fechaNacimiento,
+    })))
+
+    await expect(findCertificateStudent('00000002')).resolves.toMatchObject({ id: 'existing-student', birthDate })
   })
 
   it('returns no match for an empty response and preserves a lookup failure', async () => {

@@ -12,7 +12,7 @@ const registrations = new Map()
 const failedCodes = new Set()
 const certificateRequests = new Map()
 const certificateStudents = new Map([
-  ['certificate-free', { nombres: 'ALUMNO', apellidos: 'PRUEBA', celular: '900000000', numeroDocumento: '00000001' }],
+  ['certificate-free', { nombres: 'ALUMNO', apellidos: 'PRUEBA', celular: '900000000', fechaNacimiento: '2000-02-29', numeroDocumento: '00000001' }],
   ['certificate-existing', { nombres: 'Alumno', apellidos: 'Existente', celular: null, fechaNacimiento: null, numeroDocumento: '00000002' }],
 ])
 const failedCertificateEmails = new Set()

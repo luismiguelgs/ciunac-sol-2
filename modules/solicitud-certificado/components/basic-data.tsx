@@ -3,15 +3,12 @@ import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMask } from '@react-input/mask'
 import { Loader2, Search } from 'lucide-react'
-import { toast } from '@/components/ui/toast'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { StepperControl } from '@/components/stepper'
+import { Card, CardContent, CardHeader, CardDescription } from '@/components/ui/card'
 import InputField from '@/components/forms/input.field'
 import { DatePicker } from '@/components/forms/date-picker.new'
 import { parseISO } from 'date-fns'
 import { todayInLima } from '@/modules/shared/application/birth-date.schema'
-import { RadioGroupField } from '@/components/forms/radio-group.field'
 import { MySelect } from '@/components/forms/myselect.field'
 import SwithField from '@/components/forms/switch.field'
 import MyAlert from '@/components/forms/myAlert'
@@ -31,33 +28,38 @@ import { toCertificateBasicFormValues } from './certificate-form.mapper'
 import { StudentNotFoundDialog } from './student-not-found-dialog'
 
 const levelOptions = CERTIFICATE_LEVEL_IDS.map((id) => ({ value: String(id), label: CERTIFICATE_LEVEL_LABELS[id] }))
+const documentTypes = [
+  { value: 'DNI', label: 'Documento de identidad (DNI)' },
+  { value: 'CE', label: 'Carnet de extranjería' },
+  { value: 'PASAPORTE', label: 'Pasaporte' },
+]
 
 type Props = {
-  activeStep: number
-  steps: string[]
   catalogs: CertificateCatalogs
   defaultData: CertificateBasicData | null
-  setActiveStep: React.Dispatch<React.SetStateAction<number>>
   handleNext: (values: CertificateBasicDataFormValues) => void
 }
 
-export default function BasicData({ activeStep, steps, catalogs, defaultData, setActiveStep, handleNext }: Props) {
+export default function BasicData({ catalogs, defaultData, handleNext }: Props) {
   const defaults = toCertificateBasicFormValues(defaultData)
   const form = useForm<CertificateBasicDataFormValues>({
     resolver: zodResolver(certificateBasicDataFormSchema),
     defaultValues: defaults,
   })
   const [searching, setSearching] = React.useState(false)
+  const [lookupFailed, setLookupFailed] = React.useState(false)
   const [studentNotFoundOpen, setStudentNotFoundOpen] = React.useState(false)
+  const lookupInProgress = React.useRef(false)
+  const reviewHeading = React.useRef<HTMLHeadingElement>(null)
+  const focusDocument = React.useRef(false)
   const selectedFaculty = useWatch({ control: form.control, name: 'facultad' })
-  const documentNumber = useWatch({ control: form.control, name: 'dni' })
+  const studentId = useWatch({ control: form.control, name: 'estudianteId' })
   const isUnacStudent = useWatch({ control: form.control, name: 'estudiante' })
   const previousFaculty = React.useRef(defaults.facultad)
-  const identifiedDocument = React.useRef(defaultData?.existingStudentId ? defaultData.documentNumber : '')
   const filteredSchools = catalogs.schools.filter((school) => school.facultyId === Number(selectedFaculty))
   const faculties = catalogs.faculties.filter((faculty) => faculty.code !== 'PAR')
   const alertText = catalogs.texts.find((item) => item.code === 'TEXTO_1_BASICO')?.content
-    ?? 'Complete cuidadosamente los datos solicitados antes de continuar.'
+    ?? 'Revisa tus nombres, apellidos y tildes. Así figurarán en tu certificado.'
 
   React.useEffect(() => {
     if (previousFaculty.current && previousFaculty.current !== selectedFaculty) {
@@ -67,185 +69,207 @@ export default function BasicData({ activeStep, steps, catalogs, defaultData, se
   }, [form, selectedFaculty])
 
   React.useEffect(() => {
-    if (form.getValues('estudianteId') && normalizeCertificateDocumentNumber(documentNumber) !== identifiedDocument.current) {
-      form.setValue('estudianteId', '')
-      identifiedDocument.current = ''
+    if (studentId) reviewHeading.current?.focus()
+    else if (!searching && !studentNotFoundOpen && focusDocument.current) {
+      focusDocument.current = false
+      form.setFocus('dni')
     }
-  }, [documentNumber, form])
+  }, [studentId, searching, studentNotFoundOpen, form])
 
   const searchStudent = async () => {
-    const validDocument = await form.trigger(['tipo_documento', 'dni'])
-    if (!validDocument) {
-      toast.add({ type: 'warning', title: 'Ingrese un documento valido antes de buscar.' })
-      return
-    }
-
-    const document = normalizeCertificateDocumentNumber(form.getValues('dni'))
-    setSearching(true)
-    form.setValue('estudianteId', '')
-    identifiedDocument.current = ''
+    if (lookupInProgress.current) return
+    lookupInProgress.current = true
+    setLookupFailed(false)
     try {
-      const student = await findCertificateStudent(document)
-      if (document !== normalizeCertificateDocumentNumber(form.getValues('dni'))) return
+      if (!await form.trigger(['tipo_documento', 'dni'], { shouldFocus: true })) return
+
+      const documentNumber = normalizeCertificateDocumentNumber(form.getValues('dni'))
+      const documentType = form.getValues('tipo_documento')
+      setSearching(true)
+      const student = await findCertificateStudent(documentNumber)
+      if (documentNumber !== normalizeCertificateDocumentNumber(form.getValues('dni'))
+        || documentType !== form.getValues('tipo_documento')) return
+
       if (!student) {
+        focusDocument.current = true
         setStudentNotFoundOpen(true)
         return
       }
+      form.setValue('dni', documentNumber)
       form.setValue('apellidos', student.lastNames)
       form.setValue('nombres', student.names)
       form.setValue('celular', student.phone)
+      form.setValue('fechaNacimiento', student.birthDate)
       form.setValue('estudianteId', student.id)
-      identifiedDocument.current = document
     } catch {
-      toast.add({ type: 'error', title: 'No se pudieron consultar los datos del estudiante.' })
+      focusDocument.current = true
+      setLookupFailed(true)
     } finally {
+      lookupInProgress.current = false
       setSearching(false)
     }
   }
 
-  const submitBasicData = (values: CertificateBasicDataFormValues) => {
-    if (searching) return
-    if (!values.estudianteId || normalizeCertificateDocumentNumber(values.dni) !== identifiedDocument.current) {
-      form.setError('dni', {
-        type: 'studentLookup',
-        message: 'Pulse Buscar para verificar su documento antes de continuar.',
-      }, { shouldFocus: true })
-      return
-    }
-    handleNext(values)
+  const changeDocument = () => {
+    const { tipo_documento, dni, tipo_solicitud, idioma, nivel } = form.getValues()
+    focusDocument.current = true
+    setLookupFailed(false)
+    form.reset({
+      ...toCertificateBasicFormValues(null),
+      tipo_documento,
+      dni,
+      tipo_solicitud,
+      idioma,
+      nivel,
+    })
   }
 
   const phoneRef = useMask({ mask: '_________', replacement: { _: /\d/ } })
   const codeRef = useMask({ mask: '__________', replacement: { _: /\d/ } })
-  const documentRef = useMask({ mask: '_________', replacement: { _: /[\da-zA-Z]/ } })
   const lastNamesRef = useMask({ mask: '______________________________', replacement: { _: /[a-zA-Z\u0027 \u00C0-\u00FF]/ } })
   const namesRef = useMask({ mask: '_______________________________', replacement: { _: /[a-zA-Z\u0027 \u00C0-\u00FF]/ } })
 
   return (
     <FormProvider {...form}>
       <form
-        onSubmit={(event) => void form.handleSubmit(submitBasicData)(event)}
-        className="space-y-6 [&_[data-slot=field]]:min-w-0 [&_[data-slot=field-label]]:text-sm [&_[data-slot=field-legend]]:text-sm [&_[data-slot=input]]:h-11! [&_[data-slot=input]]:text-sm! [&_[data-slot=select-trigger]]:h-11! [&_[data-slot=select-trigger]]:text-sm! [&_[data-slot=popover-trigger]]:h-11! [&_[data-slot=popover-trigger]]:text-sm!"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!studentId) {
+            void searchStudent()
+            return
+          }
+          void form.handleSubmit((values) => {
+            if (values.estudianteId === studentId) handleNext(values)
+          })(event)
+        }}
+        className="mx-auto w-full max-w-3xl space-y-6 lg:max-w-none [&_[data-slot=field]]:min-w-0 [&_[data-slot=field-label]]:text-sm [&_[data-slot=input]]:h-11! [&_[data-slot=input]]:text-base! [&_[data-slot=select-trigger]]:h-11! [&_[data-slot=select-trigger]]:text-base! [&_[data-slot=popover-trigger]]:h-11! [&_[data-slot=popover-trigger]]:text-base!"
         autoComplete="off"
       >
-        <MyAlert title="Atencion" description={alertText} type="warning" />
-        <Card>
-          <CardHeader><CardTitle className="text-lg font-bold text-primary">Información de la solicitud</CardTitle></CardHeader>
-          <CardContent className="grid items-start gap-6 md:grid-cols-3">
-            <MySelect
-              name="tipo_solicitud"
-              control={form.control}
-              label="Solicitud"
-              description="Seleccione su tipo de certificado."
-              placeholder="Selecciona una solicitud"
-              options={catalogs.requestTypes}
-              getOptionValue={(item) => String(item.id)}
-              getOptionLabel={(item) => item.name}
-            />
-            <MySelect
-              name="idioma"
-              control={form.control}
-              label="Programa"
-              description="Seleccione el idioma."
-              placeholder="Selecciona un programa"
-              options={catalogs.languages}
-              getOptionValue={(item) => String(item.id)}
-              getOptionLabel={(item) => item.name}
-            />
-            <MySelect name="nivel" control={form.control} label="Nivel" placeholder="Selecciona un nivel" options={levelOptions} />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-lg font-bold text-primary">Información personal</CardTitle></CardHeader>
-          <CardContent className="space-y-6">
-            <input type="hidden" {...form.register('estudianteId')} />
-            <div className="grid items-start gap-6 md:grid-cols-3">
-              <RadioGroupField
-                label="Tipo de Documento"
-                name="tipo_documento"
-                options={[
-                  { value: 'DNI', label: 'Documento de Identidad (DNI)' },
-                  { value: 'CE', label: 'Carnet de Extranjeria' },
-                  { value: 'PASAPORTE', label: 'Pasaporte' },
-                ]}
-                control={form.control}
-              />
-              <div className="min-w-0 md:col-span-2">
+        {!studentId ? (
+          <Card className="mx-auto max-w-xl rounded-xl [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
+            <CardHeader>
+              <h2 className="text-xl font-semibold">Busca tu ficha de estudiante</h2>
+              <CardDescription className="text-sm">Ingresa el documento con el que te matriculaste.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <fieldset disabled={searching} className="grid min-w-0 gap-4">
+                <MySelect name="tipo_documento" control={form.control} label="Tipo de documento" options={documentTypes} />
                 <InputField
                   label="Número de documento"
                   name="dni"
-                  inputRef={documentRef}
                   control={form.control}
-                  trailingAction={
-                    <Button
-                      type="button"
-                      onClick={searchStudent}
-                      disabled={searching}
-                      aria-label="Buscar Documento de Identidad"
-                      aria-busy={searching}
-                      className="h-11 min-w-24 gap-2 px-3 text-sm"
-                    >
-                      {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
-                      {searching ? 'Buscando…' : 'Buscar'}
-                    </Button>
-                  }
+                  normalizeValue={(value) => value.replace(/[^A-Za-z0-9]/g, '').slice(0, 9)}
                 />
-              </div>
+                <Button type="submit" disabled={searching} className="min-h-12 w-full gap-2 rounded-xl px-6 text-base font-semibold">
+                  {searching
+                    ? <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                    : <Search aria-hidden="true" className="size-4" />}
+                  {searching ? 'Buscando…' : 'Buscar mi ficha'}
+                </Button>
+              </fieldset>
+              <span role="status" className="sr-only">{searching ? 'Buscando tu ficha de estudiante.' : ''}</span>
+              {lookupFailed && <p role="alert" className="text-sm text-destructive">No pudimos buscar tu ficha. Intenta de nuevo.</p>}
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            <Card className="rounded-xl [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
+              <CardHeader>
+                <h2 ref={reviewHeading} tabIndex={-1} className="text-xl font-semibold focus:outline-none">Revisa tus datos personales</h2>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-muted px-4 py-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">Ficha encontrada</p>
+                    <p className="break-words text-sm text-muted-foreground">
+                      {documentTypes.find((option) => option.value === form.getValues('tipo_documento'))?.label} · {form.getValues('dni')}
+                    </p>
+                  </div>
+                  <Button type="button" variant="ghost" className="min-h-11 px-2 text-sm text-primary" onClick={changeDocument}>
+                    Cambiar documento
+                  </Button>
+                </div>
+                <MyAlert title="Nombres y apellidos" description={alertText} type="info" />
+                <div className="grid items-start gap-6 sm:grid-cols-2">
+                  <InputField label="Apellidos" name="apellidos" inputRef={lastNamesRef} control={form.control} />
+                  <InputField label="Nombres" name="nombres" inputRef={namesRef} control={form.control} />
+                  <InputField
+                    label="Celular"
+                    description="Campo obligatorio de 9 dígitos."
+                    name="celular"
+                    type="tel"
+                    inputRef={phoneRef}
+                    control={form.control}
+                  />
+                  <DatePicker
+                    label="Fecha de nacimiento"
+                    description="Campo obligatorio."
+                    name="fechaNacimiento"
+                    valueFormat="iso-date"
+                    maxDate={parseISO(todayInLima())}
+                    control={form.control}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="rounded-xl [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
+              <CardHeader><h2 className="text-xl font-semibold">Elige tu certificado</h2></CardHeader>
+              <CardContent className="grid items-start gap-4 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                <MySelect
+                  name="tipo_solicitud"
+                  control={form.control}
+                  label="Tipo de certificado"
+                  placeholder="Selecciona un tipo"
+                  options={catalogs.requestTypes}
+                  getOptionValue={(item) => String(item.id)}
+                  getOptionLabel={(item) => item.name}
+                />
+                <MySelect
+                  name="idioma"
+                  control={form.control}
+                  label="Idioma"
+                  placeholder="Selecciona un idioma"
+                  options={catalogs.languages}
+                  getOptionValue={(item) => String(item.id)}
+                  getOptionLabel={(item) => item.name}
+                />
+                <MySelect name="nivel" control={form.control} label="Nivel" placeholder="Selecciona un nivel" options={levelOptions} />
+              </CardContent>
+            </Card>
+            <div className="space-y-4">
+              <SwithField label="Soy estudiante de la UNAC" name="estudiante" control={form.control} />
+              {isUnacStudent && (
+                <div className="grid items-start gap-4 px-1 md:grid-cols-3">
+                  <MySelect
+                    name="facultad"
+                    control={form.control}
+                    label="Facultad"
+                    placeholder="Selecciona una facultad"
+                    options={faculties}
+                    getOptionValue={(item) => String(item.id)}
+                    getOptionLabel={(item) => item.name}
+                  />
+                  <MySelect
+                    name="escuela"
+                    control={form.control}
+                    label="Escuela"
+                    placeholder={selectedFaculty ? 'Selecciona una escuela' : 'Selecciona una facultad primero'}
+                    options={filteredSchools}
+                    disabled={!selectedFaculty}
+                    getOptionValue={(item) => String(item.id)}
+                    getOptionLabel={(item) => item.name}
+                  />
+                  <InputField label="Código de alumno" name="codigo" inputRef={codeRef} control={form.control} />
+                </div>
+              )}
             </div>
-            <div className="grid items-start gap-6 sm:grid-cols-2">
-              <InputField label="Apellidos" name="apellidos" inputRef={lastNamesRef} control={form.control} />
-              <InputField label="Nombres" name="nombres" inputRef={namesRef} control={form.control} />
-              <InputField
-                label="Celular"
-                description="Campo obligatorio de 9 dígitos."
-                name="celular"
-                type="tel"
-                inputRef={phoneRef}
-                control={form.control}
-              />
-              <DatePicker
-                label="Fecha de nacimiento"
-                description="Campo obligatorio."
-                name="fechaNacimiento"
-                valueFormat="iso-date"
-                maxDate={parseISO(todayInLima())}
-                control={form.control}
-              />
+            <div className="flex justify-end">
+              <Button type="submit" className="min-h-12 w-full rounded-xl px-6 text-base font-semibold sm:w-auto">
+                Continuar al pago
+              </Button>
             </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-lg font-bold text-primary">Información académica</CardTitle></CardHeader>
-          <CardContent className="space-y-6">
-            <div className="max-w-sm">
-              <SwithField label="Marcar si es usted Alumno UNAC" name="estudiante" control={form.control} />
-            </div>
-            <div className="grid items-start gap-6 md:grid-cols-3">
-              <MySelect
-                name="facultad"
-                control={form.control}
-                label="Facultad"
-                placeholder="Selecciona una facultad"
-                options={faculties}
-                disabled={!isUnacStudent}
-                getOptionValue={(item) => String(item.id)}
-                getOptionLabel={(item) => item.name}
-              />
-              <MySelect
-                name="escuela"
-                control={form.control}
-                label="Escuela"
-                placeholder={selectedFaculty ? 'Selecciona una escuela' : 'Selecciona una facultad primero'}
-                options={filteredSchools}
-                disabled={!isUnacStudent || !selectedFaculty}
-                getOptionValue={(item) => String(item.id)}
-                getOptionLabel={(item) => item.name}
-              />
-              <InputField label="Código" name="codigo" disabled={!isUnacStudent} inputRef={codeRef} control={form.control} />
-            </div>
-          </CardContent>
-        </Card>
-        <StepperControl activeStep={activeStep} steps={steps} setActiveStep={setActiveStep} type="submit" size="lg" disabled={searching} />
+          </>
+        )}
       </form>
       <StudentNotFoundDialog open={studentNotFoundOpen} onOpenChange={setStudentNotFoundOpen} />
     </FormProvider>
