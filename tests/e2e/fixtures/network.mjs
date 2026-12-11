@@ -10,6 +10,16 @@ const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-key', alg: 'RS2
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 const registrations = new Map()
 const failedCodes = new Set()
+const certificateRequests = new Map()
+const certificateStudents = new Map([
+  ['certificate-free', { nombres: 'ALUMNO', apellidos: 'PRUEBA', celular: '900000000', numeroDocumento: '00000001' }],
+  ['certificate-existing', { nombres: 'Alumno', apellidos: 'Existente', celular: null, fechaNacimiento: null, numeroDocumento: '00000002' }],
+])
+const failedCertificateEmails = new Set()
+const certificateTypes = [
+  { id: 1, solicitud: 'Certificado gratuito de prueba', precio: 0 },
+  { id: 2, solicitud: 'Certificado digital de prueba', precio: 20 },
+]
 function record(value) {
   mkdirSync(resolve('.next-e2e'), { recursive: true })
   appendFileSync(resolve('.next-e2e/student-events.jsonl'), JSON.stringify(value) + '\n')
@@ -27,6 +37,14 @@ globalThis.fetch = async (input, init) => {
   }
   if (url.hostname === 'www.google.com' && url.pathname.endsWith('/siteverify')) return json({ success: true })
   if (url.hostname === 'ciunac.test') {
+    if (url.pathname === '/tipossolicitud') return json(certificateTypes)
+    if (url.pathname === '/idiomas') return json([{ id: 1, nombre: 'Inglés' }])
+    if (url.pathname === '/textos') return json([
+      { codigo: 'TEXTO_NOMBREAN', contenido: 'Año de prueba' },
+      { codigo: 'TEXTO_1_FINAL', contenido: 'Verifique los datos de la solicitud.' },
+      { codigo: 'TEXTO_1_DISCLAMER', contenido: 'Conserve el cargo generado.' },
+      { codigo: 'TEXTO_2_DISCLAMER', contenido: 'Aviso de prueba.' },
+    ])
     if (url.pathname === '/facultades') return json([{ id: 1, nombre: 'Facultad de prueba', codigo: 'TEST' }])
     if (url.pathname === '/escuelas') return json([
       { id: 10, nombre: 'Escuela pregrado', facultadId: 1, tipo: 'PRE' },
@@ -40,13 +58,55 @@ globalThis.fetch = async (input, init) => {
       record({ event: 'upload', name: form.get('nombre'), id })
       return json({ success: true, id, name: form.get('nombre') + '.pdf', folder: 'DNIS', viewLink: `https://drive.google.com/file/d/${id}/view`, downloadLink: `https://drive.google.com/uc?id=${id}` })
     }
+    if (url.pathname === '/upload/vouchers') {
+      const form = init?.body
+      if (!(form instanceof FormData) || !(form.get('file') instanceof File)) return json({}, 400)
+      const name = form.get('nombre')
+      if (typeof name !== 'string' || !name.startsWith('VOUCHER_')) return json({}, 400)
+      return json({ id: 'voucher', name, folder: 'vouchers', viewLink: '/test-voucher.pdf', downloadLink: '/test-voucher.pdf' })
+    }
     if (url.pathname === '/mailer') {
       const body = JSON.parse(init?.body ?? '{}')
       if (body.type === 'RANDOM') {
         mkdirSync(resolve('.next-e2e'), { recursive: true })
         writeFileSync(resolve('.next-e2e/test-mail.json'), JSON.stringify({ email: body.email, code: String(body.number) }))
       }
+      if (body.type === 'CERTIFICADO' && body.email === 'certificate-retry@example.test'
+        && !failedCertificateEmails.has(body.user)) {
+        failedCertificateEmails.add(body.user)
+        return json({}, 503)
+      }
       return json({ accepted: true })
+    }
+    if (url.pathname.startsWith('/estudiantes/buscar/')) {
+      const document = url.pathname.split('/').at(-1)
+      for (const [id, student] of certificateStudents) {
+        if (student.numeroDocumento === document) return json({ id, ...student })
+      }
+      return new Response(null, { status: 204 })
+    }
+    if (/^\/estudiantes\/certificate-[^/]+$/.test(url.pathname) && init?.method === 'PATCH') {
+      const id = url.pathname.split('/').at(-1)
+      if (!certificateStudents.has(id)) return new Response(null, { status: 204 })
+      certificateStudents.set(id, JSON.parse(init.body))
+      return json({ id })
+    }
+    if (url.pathname === '/solicitudes' && init?.method === 'POST') {
+      const body = JSON.parse(init.body)
+      const student = certificateStudents.get(body.estudianteId)
+      const type = certificateTypes.find(({ id }) => id === body.tipoSolicitudId)
+      if (!student || !type) return json({}, 400)
+      const id = 42 + certificateRequests.size
+      certificateRequests.set(String(id), {
+        id, creadoEn: '2026-12-01T00:00:00.000Z', pago: body.pago,
+        numeroVoucher: body.numeroVoucher, fechaPago: body.fechaPago,
+        estudiante: student, tiposSolicitud: type, idioma: { nombre: 'Inglés' }, nivel: { nombre: 'Básico' },
+      })
+      return json({ id })
+    }
+    if (/^\/solicitudes\/\d+$/.test(url.pathname)) {
+      const cargo = certificateRequests.get(url.pathname.split('/').at(-1))
+      return cargo ? json(cargo) : json({}, 404)
     }
     if (url.pathname === '/q10/estudiantes') {
       const body = JSON.parse(init?.body ?? '{}')

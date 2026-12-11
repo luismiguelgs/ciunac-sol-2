@@ -1,5 +1,7 @@
 'use client'
 
+import { downloadBlob } from '@/modules/shared/presentation/download-blob'
+
 import React from 'react'
 import Image from 'next/image'
 import { AlertCircle, CloudDownloadIcon } from 'lucide-react'
@@ -52,13 +54,4 @@ export default function LocationCargoDownload({
       </div>
     </div>
   )
-}
-
-function downloadBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = fileName
-  anchor.click()
-  URL.revokeObjectURL(url)
 }

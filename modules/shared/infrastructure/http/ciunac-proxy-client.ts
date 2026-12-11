@@ -1,11 +1,11 @@
-import { requestJson, requestJsonResult } from '@/modules/shared/infrastructure/http/browser-http'
+import { requestJson, requestJsonResult } from './browser-http'
 import type { AppResult } from '@/modules/shared/application/results/app-result'
 
 function resourcePath(path: string): string {
   return `/api/ciunac/${path.replace(/^\/+/, '')}`
 }
 
-export function apiFetchResult<T>(path: string, method: string, body?: unknown): Promise<AppResult<T>> {
+function apiFetchResult<T>(path: string, method: string, body?: unknown): Promise<AppResult<T>> {
   return requestJsonResult<T>(resourcePath(path), method, body)
 }
 
@@ -13,10 +13,14 @@ export function apiFetch<T>(path: string, method: string, body?: unknown): Promi
   return requestJson<T>(resourcePath(path), method, body)
 }
 
-export async function apiFetchOptional<T>(path: string, method: string): Promise<T | null> {
-  const result = await apiFetchResult<T>(path, method)
+export async function apiFetchOptional<T>(
+  path: string,
+  method: string,
+  { body, notFoundAsEmpty = true }: { body?: unknown; notFoundAsEmpty?: boolean } = {},
+): Promise<T | null> {
+  const result = await apiFetchResult<T>(path, method, body)
   if (!result.ok) {
-    if (result.error.status === 404) return null
+    if (notFoundAsEmpty && result.error.status === 404) return null
     throw result.error
   }
   return result.kind === 'empty' ? null : result.data

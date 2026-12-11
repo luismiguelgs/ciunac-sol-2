@@ -1,84 +1,75 @@
-import React from 'react'
+import { useRef, useState } from 'react'
 import { normalizeAppError } from '@/modules/shared/application/errors/app-error'
-import {
-  registerSolicitudCertificado,
-  retrySolicitudCertificadoNotification,
-} from '../client'
-import { SolicitudCertificado } from '../model'
-import useSolicitudCertificadoStore from '../store'
+import { CertificateStudentNotFoundError, saveCertificateRegistration, sendCertificateNotification } from '../client'
+import type { SolicitudCertificado } from '../model'
 
-export type CertificateRegisterDialogState = 'SAVE' | 'EMAIL' | 'EMAIL_ERROR' | 'ERROR'
+type RegistrationState =
+  | { status: 'idle' }
+  | { status: 'saving' }
+  | { status: 'sending'; requestId: string }
+  | { status: 'email-error'; requestId: string; message: string }
+  | { status: 'student-not-found' }
+  | { status: 'error'; message: string }
+  | { status: 'success' }
 
 export function useRegisterSolicitudCertificado(onSuccess: (requestId: string, receiptId: string) => void) {
-  const workflow = useSolicitudCertificadoStore((state) => state.workflow)
-  const beginRegistration = useSolicitudCertificadoStore((state) => state.beginRegistration)
-  const completeRegistration = useSolicitudCertificadoStore((state) => state.completeRegistration)
-  const markNotificationFailed = useSolicitudCertificadoStore((state) => state.markNotificationFailed)
-  const beginNotificationRetry = useSolicitudCertificadoStore((state) => state.beginNotificationRetry)
-  const markRegistrationFailed = useSolicitudCertificadoStore((state) => state.markRegistrationFailed)
-  const [open, setOpen] = React.useState(false)
+  const [state, setState] = useState<RegistrationState>({ status: 'idle' })
+  // The ref blocks two events from starting writes before React commits the pending state.
+  const locked = useRef(false)
+
+  const sendEmail = async (requestId: string) => {
+    setState({ status: 'sending', requestId })
+    let receiptId: string
+    try {
+      receiptId = await sendCertificateNotification(requestId)
+    } catch (error) {
+      const { message } = normalizeAppError(error, 'No se pudo procesar el correo de confirmacion.')
+      setState({ status: 'email-error', requestId, message: `${message} Su solicitud ${requestId} ya esta guardada.` })
+      locked.current = false
+      return
+    }
+    setState({ status: 'success' })
+    onSuccess(requestId, receiptId)
+  }
 
   const submit = async (solicitud: SolicitudCertificado) => {
-    if (workflow.status === 'submitting' || workflow.status === 'saved_notification_failed') return
-    beginRegistration(solicitud)
-    setOpen(true)
+    if (locked.current || state.status !== 'idle') return
+    locked.current = true
+    setState({ status: 'saving' })
+    let requestId: string
     try {
-      const result = await registerSolicitudCertificado({ solicitud })
-      if (result.status === 'saved_notification_failed') {
-        markNotificationFailed(result.requestId, result.error)
-        return
-      }
-      completeRegistration(result.requestId, result.notificationReceiptId)
-      setOpen(false)
-      onSuccess(result.requestId, result.notificationReceiptId)
+      requestId = await saveCertificateRegistration(solicitud)
     } catch (error) {
-      markRegistrationFailed(normalizeAppError(error, 'No se pudo registrar la solicitud de certificado.'))
+      if (error instanceof CertificateStudentNotFoundError) {
+        setState({ status: 'student-not-found' })
+      } else {
+        const { message } = normalizeAppError(error, 'No se pudo registrar la solicitud de certificado.')
+        setState({ status: 'error', message })
+      }
+      locked.current = false
+      return
     }
+    await sendEmail(requestId)
   }
 
   const retryEmail = async () => {
-    if (workflow.status !== 'saved_notification_failed') return
-    const requestId = workflow.requestId
-    beginNotificationRetry(requestId)
-    setOpen(true)
-    try {
-      const receiptId = await retrySolicitudCertificadoNotification(requestId)
-      completeRegistration(requestId, receiptId)
-      setOpen(false)
-      onSuccess(requestId, receiptId)
-    } catch (error) {
-      markNotificationFailed(
-        requestId,
-        normalizeAppError(error, 'No se pudo procesar el correo de confirmacion.'),
-      )
-    }
+    if (locked.current || state.status !== 'email-error') return
+    locked.current = true
+    await sendEmail(state.requestId)
   }
 
-  const loading = workflow.status === 'submitting'
-  const savedRequestId = workflow.status === 'saved_notification_failed'
-    || (workflow.status === 'submitting' && workflow.operation === 'notification')
-    ? workflow.requestId
-    : null
-  const dialogState: CertificateRegisterDialogState = workflow.status === 'submitting'
-    ? workflow.operation === 'notification' ? 'EMAIL' : 'SAVE'
-    : workflow.status === 'saved_notification_failed'
-      ? 'EMAIL_ERROR'
-      : workflow.status === 'error'
-        ? 'ERROR'
-        : 'SAVE'
-  const message = workflow.status === 'saved_notification_failed'
-    ? `${workflow.error.message} Su solicitud ${workflow.requestId} ya esta guardada.`
-    : workflow.status === 'error'
-      ? workflow.error.message
-      : ''
+  const loading = state.status === 'saving' || state.status === 'sending'
+  const failed = state.status === 'error' || state.status === 'email-error'
 
   return {
+    status: state.status,
     loading,
-    open,
-    setOpen,
-    dialogState,
-    message,
-    savedRequestId,
+    open: loading || failed,
+    blocked: loading || state.status === 'email-error' || state.status === 'success',
+    message: failed ? state.message : '',
+    dismissError: () => setState((current) => current.status === 'error' || current.status === 'student-not-found'
+      ? { status: 'idle' }
+      : current),
     submit,
     retryEmail,
   }

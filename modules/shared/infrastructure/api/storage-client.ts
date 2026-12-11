@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { apiUpload } from '@/lib/api.service'
+import { apiUpload } from '../http/ciunac-proxy-client'
 import { parseExternalResponse } from '@/modules/shared/infrastructure/validation/external-response'
 
 const uploadResponseSchema = z.object({

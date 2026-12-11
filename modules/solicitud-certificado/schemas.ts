@@ -3,11 +3,12 @@ import { z } from 'zod'
 import { birthDateSchema } from '@/modules/shared/application/birth-date.schema'
 import { AppError } from '@/modules/shared/application/errors/app-error'
 import type { SolicitudCertificado } from './model'
+import { CERTIFICATE_LEVEL_IDS, CERTIFICATE_TYPE_IDS } from './model'
 
 const commonBasicFields = {
-  typeId: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  typeId: z.literal(CERTIFICATE_TYPE_IDS),
   languageId: z.number().int().positive(),
-  levelId: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  levelId: z.literal(CERTIFICATE_LEVEL_IDS),
   names: z.string().trim().min(2),
   lastNames: z.string().trim().min(2),
   documentType: z.enum(['DNI', 'CE', 'PASAPORTE']),

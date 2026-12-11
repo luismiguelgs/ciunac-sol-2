@@ -19,7 +19,7 @@ import { SecurityError } from '@/modules/security/server/security-error'
 import { readNewStudentVerifiedSession } from '@/modules/security/server/new-student-session'
 import { registerNewStudentOnServer } from '@/modules/solicitud-nuevo/infrastructure/server/registration'
 import { validateNewStudentRequest } from '@/modules/solicitud-nuevo/server'
-import { validateCertificateRequest } from '@/modules/solicitud-certificado/server'
+import { certificateStudentRequestSchema, validateCertificateRequest } from '@/modules/solicitud-certificado/server'
 
 export const runtime = 'nodejs'
 
@@ -52,9 +52,10 @@ async function handle(request: NextRequest, context: RouteContext, method: Ciuna
       const body = await validateNewStudentRequest(await readJsonBody(request), verified)
       return NextResponse.json(await registerNewStudentOnServer(body, verified))
     }
-    const body = operation === 'request.create' && verified?.purpose === 'CERTIFICADO'
+    const isCertificate = verified?.purpose === 'CERTIFICADO'
+    const body = operation === 'request.create' && isCertificate
       ? await validateCertificateRequest(await readJsonBody(request))
-      : await validateCiunacProxyBody(request, method, operation, verified)
+      : await validateCiunacProxyBody(request, method, operation, verified, isCertificate ? certificateStudentRequestSchema : undefined)
     const data = await ciunacRequest<unknown>(path, { method, body })
     validateCiunacProxyResponse(operation, data, verified)
 

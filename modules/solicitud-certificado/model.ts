@@ -5,6 +5,12 @@ export const CERTIFICATE_LEVEL_IDS = [1, 2, 3] as const
 
 export type CertificateTypeId = (typeof CERTIFICATE_TYPE_IDS)[number]
 export type CertificateLevelId = (typeof CERTIFICATE_LEVEL_IDS)[number]
+export const CERTIFICATE_LEVEL_LABELS: Record<CertificateLevelId, string> = {
+  1: 'BÁSICO',
+  2: 'INTERMEDIO',
+  3: 'AVANZADO',
+}
+
 export type CertificateDocumentType = 'DNI' | 'CE' | 'PASAPORTE'
 
 export type CertificateType = {
@@ -49,12 +55,10 @@ export type CertificateBasicData = CertificateBasicDataBase & (
     }
 )
 
-export type CertificatePayment = Payment
-
 export type SolicitudCertificado = {
   email: string
   basicData: CertificateBasicData
-  payment: CertificatePayment
+  payment: Payment
 }
 
 export type CertificateStudentLookup = {

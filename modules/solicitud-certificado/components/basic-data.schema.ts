@@ -1,10 +1,14 @@
 import { z } from 'zod'
 import { birthDateSchema } from '@/modules/shared/application/birth-date.schema'
+import { isCertificateType } from '../model'
 
 const required = 'El campo es requerido'
 
 export const certificateBasicDataFormSchema = z.object({
-  tipo_solicitud: z.string().trim().regex(/^[1-4]$/, 'Seleccione un certificado valido.'),
+  tipo_solicitud: z.string().trim().refine(
+    (value) => /^\d$/.test(value) && isCertificateType(Number(value)),
+    'Seleccione un certificado valido.',
+  ),
   apellidos: z.string().trim().min(2, required).max(80),
   nombres: z.string().trim().min(2, required).max(80),
   idioma: z.string().trim().regex(/^[1-9]\d*$/, required),

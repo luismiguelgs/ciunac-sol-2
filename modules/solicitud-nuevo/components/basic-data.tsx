@@ -29,8 +29,7 @@ export default function BasicData({ programs, defaultData, activeStep, steps, se
   })
   const phoneRef = useMask({ mask: '_________', replacement: { _: /\d/ } })
   const documentType = useWatch({ control: form.control, name: 'document_type' })
-  const documentMaxLength = documentType === 'DNI' ? 8 : 9
-  const documentRef = useMask({ mask: '_'.repeat(documentMaxLength), replacement: { _: documentType === 'DNI' ? /\d/ : /[A-Za-z0-9]/ } })
+  const isDni = documentType === 'DNI'
   const nameMask = { mask: '_'.repeat(basicNameMaxLength), replacement: { _: /[a-zA-Z\u0027 \u00C0-\u00FF]/ } }
   const firstLastnameRef = useMask(nameMask)
   const secondLastnameRef = useMask(nameMask)
@@ -59,8 +58,10 @@ export default function BasicData({ programs, defaultData, activeStep, steps, se
         <InputField
           label="Número de Documento"
           name="document"
-          inputRef={documentRef}
-          maxLength={documentMaxLength}
+          inputMode={isDni ? 'numeric' : 'text'}
+          normalizeValue={(value) => isDni
+            ? value.replace(/\D/g, '').slice(0, 8)
+            : value.replace(/[^A-Za-z0-9]/g, '').slice(0, 9)}
           placeholder="Ingresar número de documento..."
           control={form.control}
           className="uppercase"

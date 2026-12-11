@@ -1,5 +1,7 @@
 'use client'
 
+import { downloadBlob } from '@/modules/shared/presentation/download-blob'
+
 import React from 'react'
 import Image from 'next/image'
 import { AlertCircle, CloudDownloadIcon, Loader2 } from 'lucide-react'
@@ -112,13 +114,4 @@ export default function DescargaCargo({ solicitudId, texts }: { solicitudId: num
 
 function hasRequiredTexts(texts: CertificateText[]): boolean {
   return REQUIRED_TEXTS.every((code) => texts.some((item) => item.code === code && item.content.trim()))
-}
-
-function downloadBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = fileName
-  anchor.click()
-  URL.revokeObjectURL(url)
 }

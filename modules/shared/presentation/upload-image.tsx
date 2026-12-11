@@ -1,10 +1,10 @@
 'use client'
 import React from 'react'
-import { Card, CardContent } from './ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Path, FieldValues, UseFormReturn } from 'react-hook-form'
 import { isPdf } from '@/lib/utils'
 import Image from 'next/image'
-import { FileUploaderCard } from './forms/upload.field'
+import { FileUploaderCard } from './file-uploader-card'
 import { CloudUpload } from 'lucide-react'
 
 type Props<T extends FieldValues = FieldValues> = {

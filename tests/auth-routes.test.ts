@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { POST as verify } from '@/app/api/security/otp/verify/route'
 import { POST as notify } from '@/app/api/security/notifications/route'
-import { POST as proxy } from '@/app/api/ciunac/[...path]/route'
+import { PATCH as patchProxy, POST as proxy } from '@/app/api/ciunac/[...path]/route'
 import { signIn } from '@/auth'
 import { OtpSignInError } from '@/modules/security/server/auth-config'
 import { SecurityError } from '@/modules/security/server/security-error'
@@ -133,6 +133,50 @@ describe('TEST-SEG-009: feature validation at the route boundary', () => {
     vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'UBICACION' })
     expect((await proxy(request('/api/ciunac/solicitudes', { request: { tipoSolicitudId: 7 } }), requestContext)).status).toBe(403)
     expect(ciunacRequest).not.toHaveBeenCalled()
+  })
+})
+
+describe('TEST-SC-005: student validation by purpose', () => {
+  const student = {
+    nombres: 'ALUMNO', apellidos: 'PRUEBA', tipoDocumento: 'DNI',
+    numeroDocumento: '00000000', celular: '900000000', email: ' TEST@example.test ',
+  }
+  const url = '/api/ciunac/estudiantes'
+  const studentContext = { params: Promise.resolve({ path: ['estudiantes'] }) }
+
+  it('TEST-SC-007: rejects certificate student creation and validates updates', async () => {
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'CERTIFICADO' })
+    const body = { ...student, fechaNacimiento: '2000-01-01' }
+    const update = (data: typeof student & { fechaNacimiento?: string }) => patchProxy(
+      new NextRequest(`https://portal.test${url}/test-student`, {
+        method: 'PATCH', headers: { origin: 'https://portal.test', 'content-type': 'application/json' },
+        body: JSON.stringify(data),
+      }),
+      { params: Promise.resolve({ path: ['estudiantes', 'test-student'] }) },
+    )
+    expect((await proxy(request(url, body), studentContext)).status).toBe(403)
+    expect((await update(student)).status).toBe(400)
+    expect((await update({ ...body, fechaNacimiento: '2000-02-30' })).status).toBe(400)
+    expect((await update({ ...body, email: 'other@example.test' })).status).toBe(403)
+    expect(ciunacRequest).not.toHaveBeenCalled()
+
+    vi.mocked(ciunacRequest).mockResolvedValue({ id: 'test-student' })
+    expect((await update(body)).status).toBe(200)
+    expect(ciunacRequest).toHaveBeenCalledExactlyOnceWith('estudiantes/test-student', {
+      method: 'PATCH', body: { ...body, email: verified.email },
+    })
+  })
+
+  it('accepts the common student shape for constancias and rejects writes from ubicación', async () => {
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'UBICACION' })
+    expect((await proxy(request(url, student), studentContext)).status).toBe(403)
+    expect(ciunacRequest).not.toHaveBeenCalled()
+    vi.mocked(readVerifiedSessionFromRequest).mockReturnValue({ ...verified, purpose: 'CONSTANCIA' })
+    vi.mocked(ciunacRequest).mockResolvedValue({ id: 'test-student' })
+    expect((await proxy(request(url, student), studentContext)).status).toBe(200)
+    expect(ciunacRequest).toHaveBeenCalledExactlyOnceWith('estudiantes', {
+      method: 'POST', body: { ...student, email: verified.email },
+    })
   })
 })
 

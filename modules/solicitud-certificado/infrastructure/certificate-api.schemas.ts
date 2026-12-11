@@ -1,5 +1,6 @@
 import { paymentRequestFields, validatePaymentRequest } from '@/modules/shared/infrastructure/api/payment-fields'
 import { z } from 'zod'
+import { CERTIFICATE_LEVEL_IDS, CERTIFICATE_TYPE_IDS } from '../model'
 
 const stringId = z.union([
   z.string().trim().min(1).refine((value) => !/^\d+$/.test(value) || Number(value) > 0),
@@ -13,9 +14,9 @@ const amount = z.union([
   z.number().nonnegative(),
   z.string().trim().min(1).transform(Number),
 ]).refine((value) => Number.isFinite(value) && value >= 0)
-const certificateTypeId = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
+const certificateTypeId = z.literal(CERTIFICATE_TYPE_IDS)
 
-export const certificateStudentResponseSchema = z.object({
+export const certificateMutationResponseSchema = z.object({
   id: stringId,
 }).passthrough()
 
@@ -23,18 +24,14 @@ export const certificateStudentLookupResponseSchema = z.object({
   id: stringId,
   nombres: z.string().trim().min(1),
   apellidos: z.string().trim().min(1),
-  celular: z.string().trim().regex(/^\d{9}$/),
-}).passthrough()
-
-export const certificateCreateResponseSchema = z.object({
-  id: stringId,
+  celular: z.string().trim().nullish().transform((value) => value && /^\d{9}$/.test(value) ? value : ''),
 }).passthrough()
 
 export const certificateRequestDtoSchema = z.object({
   estudianteId: z.string().trim().min(1).max(80),
   tipoSolicitudId: certificateTypeId,
   idiomaId: z.number().int().positive(),
-  nivelId: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  nivelId: z.literal(CERTIFICATE_LEVEL_IDS),
   estadoId: z.number().int().positive(),
   periodo: z.string().trim().min(1).max(80),
   alumnoCiunac: z.boolean(),
@@ -92,10 +89,8 @@ export const certificateCargoResponseSchema = z.object({
   nivel: z.object({ nombre: z.string().trim().min(1) }).passthrough(),
 }).passthrough()
 
-export type CertificateStudentResponseDto = z.output<typeof certificateStudentResponseSchema>
 export type CertificateRequestDto = z.output<typeof certificateRequestDtoSchema>
 export type CertificateStudentLookupResponseDto = z.output<typeof certificateStudentLookupResponseSchema>
-export type CertificateCreateResponseDto = z.output<typeof certificateCreateResponseSchema>
 export type CertificateTypeResponseDto = z.output<typeof certificateTypeArraySchema>[number]
 export type CertificateLanguageResponseDto = z.output<typeof certificateLanguageArraySchema>[number]
 export type CertificateFacultyResponseDto = z.output<typeof certificateFacultyArraySchema>[number]
@@ -108,6 +103,6 @@ function filterCertificateTypes(value: unknown): unknown {
   return value.filter((item) => {
     if (!item || typeof item !== 'object') return false
     const id = Number((item as { id?: unknown }).id)
-    return id >= 1 && id <= 4
+    return id >= Math.min(...CERTIFICATE_TYPE_IDS) && id <= Math.max(...CERTIFICATE_TYPE_IDS)
   })
 }

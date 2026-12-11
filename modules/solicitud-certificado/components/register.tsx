@@ -4,7 +4,7 @@ import React from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { FormProvider, useForm } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { toast } from '@/components/ui/toast'
@@ -14,23 +14,21 @@ import GeneralDialog from '@/components/dialogs/general-dialog'
 import MyAlert from '@/components/forms/myAlert'
 import SwithField from '@/components/forms/switch.field'
 import { finalSchema, IFinalSchema, initialValues } from '@/modules/shared/schemas/final.schema'
-import { CertificateCatalogs } from '../model'
-import { toCompleteCertificateRequest } from './certificate-form.mapper'
-import useSolicitudCertificadoStore from '../store'
+import type { CertificateCatalogs, SolicitudCertificado } from '../model'
 import { useRegisterSolicitudCertificado } from './use-register-solicitud-certificado'
 import SolicitudSummary from './solicitud-summary'
+import { StudentNotFoundDialog } from './student-not-found-dialog'
 
 type Props = {
   activeStep: number
   steps: string[]
   catalogs: CertificateCatalogs
+  solicitud: SolicitudCertificado | null
   setActiveStep: React.Dispatch<React.SetStateAction<number>>
 }
 
-export default function Register({ activeStep, steps, catalogs, setActiveStep }: Props) {
+export default function Register({ activeStep, steps, catalogs, setActiveStep, solicitud }: Props) {
   const router = useRouter()
-  const draft = useSolicitudCertificadoStore((state) => state.workflow.draft)
-  const solicitud = toCompleteCertificateRequest(draft)
   const registration = useRegisterSolicitudCertificado((requestId, receiptId) => {
     router.push(`/solicitud-certificados/finalizar?id=${encodeURIComponent(requestId)}&receipt=${encodeURIComponent(receiptId)}`)
   })
@@ -42,8 +40,7 @@ export default function Register({ activeStep, steps, catalogs, setActiveStep }:
 
   const handleDialogOpenChange: React.Dispatch<React.SetStateAction<boolean>> = (nextValue) => {
     const nextOpen = typeof nextValue === 'function' ? nextValue(registration.open) : nextValue
-    if (!nextOpen && (registration.loading || registration.dialogState === 'EMAIL_ERROR')) return
-    registration.setOpen(nextOpen)
+    if (!nextOpen) registration.dismissError()
   }
 
   const onSubmit = async () => {
@@ -65,61 +62,63 @@ export default function Register({ activeStep, steps, catalogs, setActiveStep }:
         />
       )}
       <MyAlert title="Importante" description={disclaimerText} type="warning" />
-      <FormProvider {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-          <SwithField
-            name="info"
-            label="Confirmo que los datos son correctos"
-            control={form.control}
-            description="Los datos consignados son correctos y el voucher adjunto es veridico."
-          />
-          <SwithField
-            name="terminos"
-            label="Acepto los terminos y condiciones"
-            control={form.control}
-            description="Declaro que conozco el reglamento respecto a certificados CIUNAC."
-          />
-          <div className="flex justify-end">
-            <Link
-              href="https://ciunac.unac.edu.pe/reglamento/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center text-blue-500 underline"
-            >
-              Ver Reglamento <ExternalLink className="ml-1 h-4 w-4" />
-            </Link>
-          </div>
-          <StepperControl
-            activeStep={activeStep}
-            steps={steps}
-            setActiveStep={setActiveStep}
-            type="submit"
-            size="lg"
-            disabled={registration.loading || Boolean(registration.savedRequestId)}
-          />
-        </form>
-      </FormProvider>
+      <form onSubmit={(event) => void form.handleSubmit(onSubmit)(event)} className="space-y-4">
+        <SwithField
+          name="info"
+          label="Confirmo que los datos son correctos"
+          control={form.control}
+          description="Los datos consignados son correctos y el voucher adjunto es veridico."
+        />
+        <SwithField
+          name="terminos"
+          label="Acepto los terminos y condiciones"
+          control={form.control}
+          description="Declaro que conozco el reglamento respecto a certificados CIUNAC."
+        />
+        <div className="flex justify-end">
+          <Link
+            href="https://ciunac.unac.edu.pe/reglamento/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center text-blue-500 underline"
+          >
+            Ver Reglamento <ExternalLink className="ml-1 h-4 w-4" />
+          </Link>
+        </div>
+        <StepperControl
+          activeStep={activeStep}
+          steps={steps}
+          setActiveStep={setActiveStep}
+          type="submit"
+          size="lg"
+          disabled={registration.blocked}
+        />
+      </form>
       <GeneralDialog
         open={registration.open}
         setOpen={handleDialogOpenChange}
         title="Procesando solicitud de certificado"
-        description={registration.dialogState === 'EMAIL_ERROR' ? 'Solicitud guardada; correo pendiente' : 'Espere por favor'}
+        description={registration.status === 'email-error' ? 'Solicitud guardada; correo pendiente' : 'Espere por favor'}
       >
         <div className="flex items-center justify-between gap-6 p-4">
           <Image
-            src={registration.dialogState === 'ERROR' || registration.dialogState === 'EMAIL_ERROR' ? '/images/error.png' : '/images/save-student.png'}
+            src={registration.status === 'error' || registration.status === 'email-error' ? '/images/error.png' : '/images/save-student.png'}
             alt="Estado del proceso"
             width={100}
             height={100}
           />
           <div className="flex flex-col items-center gap-4">
             {registration.loading ? <Loader2 className="h-12 w-12 animate-spin text-primary" /> : <p>{registration.message}</p>}
-            {registration.dialogState === 'EMAIL_ERROR' ? (
+            {registration.status === 'email-error' ? (
               <Button type="button" onClick={registration.retryEmail} disabled={registration.loading}>Reintentar correo</Button>
             ) : null}
           </div>
         </div>
       </GeneralDialog>
+      <StudentNotFoundDialog
+        open={registration.status === 'student-not-found'}
+        onOpenChange={(open) => { if (!open) registration.dismissError() }}
+      />
     </div>
   )
 }

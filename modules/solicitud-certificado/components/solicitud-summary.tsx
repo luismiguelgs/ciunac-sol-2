@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
-import { CertificateCatalogs, SolicitudCertificado } from '../model'
+import { CERTIFICATE_LEVEL_LABELS, CertificateCatalogs, SolicitudCertificado } from '../model'
 
 type Props = { solicitud: SolicitudCertificado; catalogs: CertificateCatalogs }
 
@@ -9,8 +9,7 @@ export default function SolicitudSummary({ solicitud, catalogs }: Props) {
   const { basicData, payment } = solicitud
   const requestType = catalogs.requestTypes.find((item) => item.id === basicData.typeId)?.name ?? String(basicData.typeId)
   const language = catalogs.languages.find((item) => item.id === basicData.languageId)?.name ?? String(basicData.languageId)
-  const level = [{ id: 1, name: 'BASICO' }, { id: 2, name: 'INTERMEDIO' }, { id: 3, name: 'AVANZADO' }]
-    .find((item) => item.id === basicData.levelId)?.name ?? String(basicData.levelId)
+  const level = basicData.levelId === 1 ? 'BASICO' : CERTIFICATE_LEVEL_LABELS[basicData.levelId]
   const faculty = basicData.isUnacStudent
     ? catalogs.faculties.find((item) => item.id === basicData.facultyId)?.name ?? ''
     : 'No aplica'

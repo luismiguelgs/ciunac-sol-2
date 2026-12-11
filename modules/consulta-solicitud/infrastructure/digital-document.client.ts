@@ -11,7 +11,7 @@ import {
   certificateDigitalDocumentResponseSchema,
   constanciaDigitalDocumentResponseSchema,
 } from './digital-document.schemas'
-import { apiFetchOptional, apiCommand } from '@/lib/api.service'
+import { apiFetchOptional, apiCommand } from '@/modules/shared/infrastructure/http/ciunac-proxy-client'
 import { parseExternalResponse } from '@/modules/shared/infrastructure/validation/external-response'
 
 export async function findDigitalDocument(query: GetDigitalDocumentQuery): Promise<DigitalDocument | null> {

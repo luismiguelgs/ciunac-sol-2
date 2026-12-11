@@ -11,28 +11,7 @@ import { readJsonBody } from '@/modules/security/server/request-security'
 import type { VerifiedSession } from '@/modules/security/server/session'
 import { SecurityError } from '@/modules/security/server/security-error'
 import { readVoucherUpload } from '@/modules/security/server/voucher-upload-validation'
-import { birthDateSchema } from '@/modules/shared/application/birth-date.schema'
-
-const shortText = z.string().trim().max(254)
-const documentReference = z.string().trim().min(1).max(2048).refine(
-  (value) => value.startsWith('/') || /^https?:\/\//i.test(value),
-)
-
-const studentRequestSchema = z.object({
-  nombres: shortText.min(1),
-  apellidos: shortText.min(1),
-  tipoDocumento: z.enum(['DNI', 'CE', 'PASAPORTE']),
-  numeroDocumento: z.string().trim().min(8).max(12).regex(/^[A-Za-z0-9]+$/),
-  celular: z.string().trim().min(7).max(20),
-  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
-  fechaNacimiento: birthDateSchema.optional(),
-  facultadId: z.number().int().positive().optional(),
-  escuelaId: z.number().int().positive().optional(),
-  codigo: shortText.optional(),
-  imgDoc: documentReference.optional(),
-}).strict()
-
-const certificateStudentRequestSchema = studentRequestSchema.extend({ fechaNacimiento: birthDateSchema })
+import { studentRequestSchema } from '@/modules/shared/schemas/student-request.schema'
 
 // Valida forma, no propiedad: hoy acepta un boolean y una fecha proporcionados por el cliente.
 const digitalAcceptanceSchema = z.object({
@@ -55,6 +34,7 @@ export async function validateCiunacProxyBody(
   method: CiunacProxyMethod,
   operation: CiunacProxyOperation,
   verified: VerifiedSession | null,
+  studentSchema: z.ZodType<z.output<typeof studentRequestSchema>> = studentRequestSchema,
 ): Promise<unknown> {
   if (method === 'GET') return undefined
   if (operation === 'digital-document.accept') {
@@ -62,8 +42,10 @@ export async function validateCiunacProxyBody(
   }
   const session = requireVerifiedSession(verified)
   if (operation === 'voucher.upload' && method === 'POST') return readVoucherUpload(request)
-  if (operation === 'student.write' && session.purpose !== 'UBICACION') {
-    return validateStudentRequest(await readJsonBody(request), session)
+  if (operation === 'student.create' || (operation === 'student.write' && session.purpose !== 'UBICACION')) {
+    const student = parseOrReject(studentSchema, await readJsonBody(request), 'Student payload is invalid')
+    assertVerifiedEmail(student.email, session)
+    return student
   }
   throw new SecurityError('FORBIDDEN', 403, 'API operation has no active write validator')
 }
@@ -83,13 +65,6 @@ export function validateCiunacProxyResponse(
   if (!isRequestTypeAllowedForPurpose(result.data.tiposSolicitud.id, session.purpose)) {
     throw new SecurityError('FORBIDDEN', 403, 'Request cargo does not belong to this flow')
   }
-}
-
-function validateStudentRequest(value: unknown, session: VerifiedSession) {
-  const schema = session.purpose === 'CERTIFICADO' ? certificateStudentRequestSchema : studentRequestSchema
-  const student = parseOrReject(schema, value, 'Student payload is invalid')
-  assertVerifiedEmail(student.email, session)
-  return student
 }
 
 // La sesion es la autoridad del correo; un body manipulado no puede sustituirlo.

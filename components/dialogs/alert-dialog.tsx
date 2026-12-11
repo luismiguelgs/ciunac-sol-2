@@ -1,4 +1,5 @@
 import { AlertCircle } from "lucide-react"
+import type { ReactNode } from "react"
 import {
     AlertDialog,
     AlertDialogContent,
@@ -13,7 +14,7 @@ interface MyAlertDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     title: string;
-    description: string;
+    description: ReactNode;
 }
 
 export function MyAlertDialog({ open, onOpenChange, title, description }: MyAlertDialogProps) {
@@ -38,4 +39,3 @@ export function MyAlertDialog({ open, onOpenChange, title, description }: MyAler
         </AlertDialog>
     )
 }
-  

@@ -19,7 +19,7 @@ import { MySelect } from '@/components/forms/myselect.field'
 import InputField from '@/components/forms/input.field'
 import { DatePicker } from '@/components/forms/date-picker.new'
 import MyAlert from '@/components/forms/myAlert'
-import UploadImage from '@/components/upload-image'
+import UploadImage from './upload-image'
 import {
   finInfoSchema,
   type IFinInfoSchema,

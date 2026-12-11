@@ -15,14 +15,22 @@ import { RadioGroupField } from '@/components/forms/radio-group.field'
 import { MySelect } from '@/components/forms/myselect.field'
 import SwithField from '@/components/forms/switch.field'
 import MyAlert from '@/components/forms/myAlert'
-import { NIVEL } from '@/lib/constants'
 import { findCertificateStudent } from '../client'
-import { CertificateBasicData, CertificateCatalogs } from '../model'
+import {
+  CERTIFICATE_LEVEL_IDS,
+  CERTIFICATE_LEVEL_LABELS,
+  normalizeCertificateDocumentNumber,
+  type CertificateBasicData,
+  type CertificateCatalogs,
+} from '../model'
 import {
   CertificateBasicDataFormValues,
   certificateBasicDataFormSchema,
 } from './basic-data.schema'
 import { toCertificateBasicFormValues } from './certificate-form.mapper'
+import { StudentNotFoundDialog } from './student-not-found-dialog'
+
+const levelOptions = CERTIFICATE_LEVEL_IDS.map((id) => ({ value: String(id), label: CERTIFICATE_LEVEL_LABELS[id] }))
 
 type Props = {
   activeStep: number
@@ -40,6 +48,7 @@ export default function BasicData({ activeStep, steps, catalogs, defaultData, se
     defaultValues: defaults,
   })
   const [searching, setSearching] = React.useState(false)
+  const [studentNotFoundOpen, setStudentNotFoundOpen] = React.useState(false)
   const selectedFaculty = useWatch({ control: form.control, name: 'facultad' })
   const documentNumber = useWatch({ control: form.control, name: 'dni' })
   const isUnacStudent = useWatch({ control: form.control, name: 'estudiante' })
@@ -58,27 +67,28 @@ export default function BasicData({ activeStep, steps, catalogs, defaultData, se
   }, [form, selectedFaculty])
 
   React.useEffect(() => {
-    if (form.getValues('estudianteId') && documentNumber !== identifiedDocument.current) {
+    if (form.getValues('estudianteId') && normalizeCertificateDocumentNumber(documentNumber) !== identifiedDocument.current) {
       form.setValue('estudianteId', '')
       identifiedDocument.current = ''
     }
   }, [documentNumber, form])
 
   const searchStudent = async () => {
-    const document = form.getValues('dni').trim().toLocaleUpperCase()
     const validDocument = await form.trigger(['tipo_documento', 'dni'])
     if (!validDocument) {
       toast.add({ type: 'warning', title: 'Ingrese un documento valido antes de buscar.' })
       return
     }
 
+    const document = normalizeCertificateDocumentNumber(form.getValues('dni'))
     setSearching(true)
+    form.setValue('estudianteId', '')
+    identifiedDocument.current = ''
     try {
       const student = await findCertificateStudent(document)
+      if (document !== normalizeCertificateDocumentNumber(form.getValues('dni'))) return
       if (!student) {
-        form.setValue('estudianteId', '')
-        identifiedDocument.current = ''
-        toast.add({ type: 'warning', title: 'No se encontraron datos para el documento ingresado.' })
+        setStudentNotFoundOpen(true)
         return
       }
       form.setValue('apellidos', student.lastNames)
@@ -93,6 +103,18 @@ export default function BasicData({ activeStep, steps, catalogs, defaultData, se
     }
   }
 
+  const submitBasicData = (values: CertificateBasicDataFormValues) => {
+    if (searching) return
+    if (!values.estudianteId || normalizeCertificateDocumentNumber(values.dni) !== identifiedDocument.current) {
+      form.setError('dni', {
+        type: 'studentLookup',
+        message: 'Pulse Buscar para verificar su documento antes de continuar.',
+      }, { shouldFocus: true })
+      return
+    }
+    handleNext(values)
+  }
+
   const phoneRef = useMask({ mask: '_________', replacement: { _: /\d/ } })
   const codeRef = useMask({ mask: '__________', replacement: { _: /\d/ } })
   const documentRef = useMask({ mask: '_________', replacement: { _: /[\da-zA-Z]/ } })
@@ -102,7 +124,7 @@ export default function BasicData({ activeStep, steps, catalogs, defaultData, se
   return (
     <FormProvider {...form}>
       <form
-        onSubmit={form.handleSubmit(handleNext)}
+        onSubmit={(event) => void form.handleSubmit(submitBasicData)(event)}
         className="space-y-6 [&_[data-slot=field]]:min-w-0 [&_[data-slot=field-label]]:text-sm [&_[data-slot=field-legend]]:text-sm [&_[data-slot=input]]:h-11! [&_[data-slot=input]]:text-sm! [&_[data-slot=select-trigger]]:h-11! [&_[data-slot=select-trigger]]:text-sm! [&_[data-slot=popover-trigger]]:h-11! [&_[data-slot=popover-trigger]]:text-sm!"
         autoComplete="off"
       >
@@ -130,7 +152,7 @@ export default function BasicData({ activeStep, steps, catalogs, defaultData, se
               getOptionValue={(item) => String(item.id)}
               getOptionLabel={(item) => item.name}
             />
-            <MySelect name="nivel" control={form.control} label="Nivel" placeholder="Selecciona un nivel" options={NIVEL} />
+            <MySelect name="nivel" control={form.control} label="Nivel" placeholder="Selecciona un nivel" options={levelOptions} />
           </CardContent>
         </Card>
         <Card>
@@ -173,9 +195,17 @@ export default function BasicData({ activeStep, steps, catalogs, defaultData, se
             <div className="grid items-start gap-6 sm:grid-cols-2">
               <InputField label="Apellidos" name="apellidos" inputRef={lastNamesRef} control={form.control} />
               <InputField label="Nombres" name="nombres" inputRef={namesRef} control={form.control} />
-              <InputField label="Celular" name="celular" type="tel" inputRef={phoneRef} control={form.control} />
+              <InputField
+                label="Celular"
+                description="Campo obligatorio de 9 dígitos."
+                name="celular"
+                type="tel"
+                inputRef={phoneRef}
+                control={form.control}
+              />
               <DatePicker
                 label="Fecha de nacimiento"
+                description="Campo obligatorio."
                 name="fechaNacimiento"
                 valueFormat="iso-date"
                 maxDate={parseISO(todayInLima())}
@@ -215,8 +245,9 @@ export default function BasicData({ activeStep, steps, catalogs, defaultData, se
             </div>
           </CardContent>
         </Card>
-        <StepperControl activeStep={activeStep} steps={steps} setActiveStep={setActiveStep} type="submit" size="lg" />
+        <StepperControl activeStep={activeStep} steps={steps} setActiveStep={setActiveStep} type="submit" size="lg" disabled={searching} />
       </form>
+      <StudentNotFoundDialog open={studentNotFoundOpen} onOpenChange={setStudentNotFoundOpen} />
     </FormProvider>
   )
 }

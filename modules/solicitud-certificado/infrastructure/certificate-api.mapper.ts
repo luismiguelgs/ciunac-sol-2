@@ -1,5 +1,4 @@
 import { toPaymentRequestFields } from '@/modules/shared/infrastructure/api/payment-fields'
-import { obtenerPeriodo } from '@/lib/utils'
 import {
   CertificateCargo,
   CertificateCatalogs,
@@ -52,13 +51,15 @@ export function toCertificateRequestDto(
   solicitud: SolicitudCertificado,
   studentId: string,
 ): CertificateRequestDto {
+  const today = new Date()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
   return {
     estudianteId: studentId,
     tipoSolicitudId: solicitud.basicData.typeId,
     idiomaId: solicitud.basicData.languageId,
     nivelId: solicitud.basicData.levelId,
     estadoId: 1,
-    periodo: obtenerPeriodo(),
+    periodo: `${today.getFullYear()}${month}`,
     alumnoCiunac: solicitud.basicData.isUnacStudent,
     ...toPaymentRequestFields(solicitud.payment),
     digital: isDigitalCertificateType(solicitud.basicData.typeId),

@@ -9,11 +9,13 @@ import type {
   VerifiedSession,
 } from '@/modules/security/server/session'
 import { SecurityError } from '@/modules/security/server/security-error'
+import { isCertificateType } from '@/modules/solicitud-certificado/model'
 
 export type CiunacProxyMethod = 'GET' | 'POST' | 'PATCH'
 
 export type CiunacProxyOperation =
   | 'student.read'
+  | 'student.create'
   | 'student.write'
   | 'location.duplicate.read'
   | 'request.create'
@@ -50,7 +52,7 @@ export function resolveCiunacProxyOperation(
   if (method === 'GET' && /^(certificados|constancias)\/solicitud\/[A-Za-z0-9_-]+$/.test(path)) {
     return 'digital-document.read'
   }
-  if (method === 'POST' && path === 'estudiantes') return 'student.write'
+  if (method === 'POST' && path === 'estudiantes') return 'student.create'
   if (method === 'PATCH' && /^estudiantes\/[A-Za-z0-9_-]+$/.test(path)) return 'student.write'
   if (method === 'POST' && path === 'solicitudes') return 'request.create'
   if (method === 'POST' && path === 'solicitudbecas') return 'scholarship.create'
@@ -87,7 +89,7 @@ export function assertCiunacProxyAccess(
 
 /** Restringe los tipos de solicitud al flujo OTP; tambien protege la lectura del cargo. */
 export function isRequestTypeAllowedForPurpose(typeId: number, purpose: OtpPurpose): boolean {
-  if (purpose === 'CERTIFICADO') return typeId >= 1 && typeId <= 4
+  if (purpose === 'CERTIFICADO') return isCertificateType(typeId)
   if (purpose === 'CONSTANCIA') return typeId === 5 || typeId === 6
   if (purpose === 'UBICACION') return typeId === 7
   return false
@@ -115,6 +117,8 @@ export function isCiunacProxyOperationAuthorized(
   if (!purpose) return false
 
   switch (operation) {
+    case 'student.create':
+      return purpose === 'CONSTANCIA'
     case 'student.read':
     case 'student.write':
     case 'request.create':

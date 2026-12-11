@@ -1,4 +1,3 @@
-// components/FileUploaderCard.tsx
 "use client";
 
 import { useRef, useState } from "react";
@@ -13,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { LucideIcon, Upload } from "lucide-react";
 import { validateVoucherFileMetadata } from "@/modules/shared/domain/voucher-file-policy";
-import { uploadFile } from "@/services/storage.service";
+import { uploadFile } from "../infrastructure/api/storage-client";
 
 interface FileUploaderCardProps {
   name: string;

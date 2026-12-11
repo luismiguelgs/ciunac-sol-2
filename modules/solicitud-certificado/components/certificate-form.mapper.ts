@@ -1,25 +1,17 @@
-import { toPayment, toPaymentFormValues } from '@/modules/shared/presentation/payment-form.mapper'
-import { sameMoney } from '@/modules/shared/domain/payment'
+import { toPayment } from '@/modules/shared/presentation/payment-form.mapper'
+import { sameMoney, type Payment } from '@/modules/shared/domain/payment'
 import { AppError } from '@/modules/shared/application/errors/app-error'
 import { IFinInfoSchema } from '@/modules/shared/schemas/fin-data.schema'
 import {
   CertificateBasicData,
   CertificateCatalogs,
-  CertificatePayment,
-  SolicitudCertificado,
   isCertificateLevel,
+  normalizeCertificateDocumentNumber,
 } from '../model'
 import {
   CertificateBasicDataFormValues,
   certificateBasicDataInitialValues,
 } from './basic-data.schema'
-import type { CertificateDraft } from '../store'
-
-export function toCompleteCertificateRequest(draft: CertificateDraft): SolicitudCertificado | null {
-  const { email, basicData, payment } = draft
-  if (!email || !basicData || !payment) return null
-  return { email, basicData, payment }
-}
 
 export function toCertificateBasicData(
   values: CertificateBasicDataFormValues,
@@ -46,7 +38,7 @@ export function toCertificateBasicData(
     names: values.nombres,
     lastNames: values.apellidos,
     documentType: values.tipo_documento,
-    documentNumber: values.dni.toLocaleUpperCase(),
+    documentNumber: normalizeCertificateDocumentNumber(values.dni),
     phone: values.celular,
     birthDate: values.fechaNacimiento,
     existingStudentId: values.estudianteId || null,
@@ -75,7 +67,7 @@ export function toCertificateBasicData(
   }
 }
 
-export function toCertificatePayment(values: IFinInfoSchema, expectedPrice: number): CertificatePayment {
+export function toCertificatePayment(values: IFinInfoSchema, expectedPrice: number): Payment {
   const amount = Number(values.pago)
   if (!sameMoney(amount, expectedPrice)) {
     throw new AppError({
@@ -105,10 +97,6 @@ export function toCertificateBasicFormValues(data: CertificateBasicData | null):
     fechaNacimiento: data.birthDate,
     estudianteId: data.existingStudentId ?? '',
   }
-}
-
-export function toCertificatePaymentFormValues(payment: CertificatePayment | null): Partial<IFinInfoSchema> {
-  return toPaymentFormValues(payment)
 }
 
 export function findCertificatePrice(typeId: number | undefined, catalogs: CertificateCatalogs): number {

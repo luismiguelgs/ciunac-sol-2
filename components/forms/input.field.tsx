@@ -12,13 +12,14 @@ interface Props<T extends FieldValues> extends Omit<InputHTMLAttributes<HTMLInpu
   type?: 'text' | 'email' | 'password' | 'number' | 'tel'
   control: Control<T>
   inputRef?: RefObject<HTMLInputElement | null>
+  normalizeValue?: (value: string) => string
   label?: string
   description?: string
   trailingAction?: ReactNode
 }
 
 export default function InputField<T extends FieldValues>({
-  control, name, type = 'text', disabled, inputRef, label, description, trailingAction,
+  control, name, type = 'text', disabled, inputRef, normalizeValue, label, description, trailingAction,
   placeholder, id, className, onChange, onBlur, ...inputProps
 }: Props<T>) {
   const generatedId = useId()
@@ -50,7 +51,10 @@ export default function InputField<T extends FieldValues>({
             className={cn(Icon && 'pl-10', className)}
             aria-invalid={fieldState.invalid || inputProps['aria-invalid']}
             aria-describedby={describedBy}
-            onChange={(event) => { field.onChange(event); onChange?.(event) }}
+            onChange={(event) => {
+              field.onChange(normalizeValue ? normalizeValue(event.currentTarget.value) : event)
+              onChange?.(event)
+            }}
             onBlur={(event) => { field.onBlur(); onBlur?.(event) }}
           />
         </div>

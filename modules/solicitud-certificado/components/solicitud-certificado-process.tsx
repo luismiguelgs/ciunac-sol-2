@@ -6,15 +6,14 @@ import { Stepper } from '@/components/stepper'
 import FinData, { type PaymentOption } from '@/modules/shared/presentation/fin-data'
 import { normalizeAppError } from '@/modules/shared/application/errors/app-error'
 import { IFinInfoSchema } from '@/modules/shared/schemas/fin-data.schema'
-import { CertificateCatalogs } from '../model'
+import { toPaymentFormValues } from '@/modules/shared/presentation/payment-form.mapper'
+import type { CertificateBasicData, CertificateCatalogs, SolicitudCertificado } from '../model'
 import { CertificateBasicDataFormValues } from './basic-data.schema'
 import {
   findCertificatePrice,
   toCertificateBasicData,
   toCertificatePayment,
-  toCertificatePaymentFormValues,
 } from './certificate-form.mapper'
-import useSolicitudCertificadoStore from '../store'
 import BasicData from './basic-data'
 import Register from './register'
 
@@ -23,17 +22,15 @@ const STEPS = ['Datos Básicos', 'Datos de Pago', 'Finalizar']
 type Props = { email: string; catalogs: CertificateCatalogs }
 
 export default function SolicitudCertificadoProcess({ email, catalogs }: Props) {
-  const workflow = useSolicitudCertificadoStore((state) => state.workflow)
-  const initialize = useSolicitudCertificadoStore((state) => state.initialize)
-  const completeBasicData = useSolicitudCertificadoStore((state) => state.completeBasicData)
-  const completePayment = useSolicitudCertificadoStore((state) => state.completePayment)
   const [activeStep, setActiveStep] = React.useState(0)
+  const [draft, setDraft] = React.useState<{
+    basicData: CertificateBasicData | null
+    payment: SolicitudCertificado['payment'] | null
+  }>({ basicData: null, payment: null })
 
-  React.useEffect(() => {
-    initialize(email)
-  }, [email, initialize])
-
-  const selectedPrice = findCertificatePrice(workflow.draft.basicData?.typeId, catalogs)
+  const { basicData, payment } = draft
+  const solicitud = email && basicData && payment ? { email, basicData, payment } : null
+  const selectedPrice = findCertificatePrice(basicData?.typeId, catalogs)
   const paymentOptions: PaymentOption[] = [{
     value: String(selectedPrice),
     label: `S/${selectedPrice.toFixed(2)} - precio normal`,
@@ -41,7 +38,13 @@ export default function SolicitudCertificadoProcess({ email, catalogs }: Props) 
 
   const handleBasicData = (values: CertificateBasicDataFormValues) => {
     try {
-      completeBasicData(toCertificateBasicData(values, catalogs))
+      const next = toCertificateBasicData(values, catalogs)
+      setDraft((previous) => ({
+        basicData: next,
+        payment: previous.basicData?.documentNumber === next.documentNumber && previous.basicData.typeId === next.typeId
+          ? previous.payment
+          : null,
+      }))
       setActiveStep(1)
     } catch (error) {
       toast.add({ type: 'error', title: normalizeAppError(error, 'Los datos del certificado no son validos.').message })
@@ -50,7 +53,9 @@ export default function SolicitudCertificadoProcess({ email, catalogs }: Props) 
 
   const handlePayment = (values: IFinInfoSchema) => {
     try {
-      completePayment(toCertificatePayment(values, selectedPrice))
+      if (!basicData) return
+      const nextPayment = toCertificatePayment(values, selectedPrice)
+      setDraft({ basicData, payment: nextPayment })
       setActiveStep(2)
     } catch (error) {
       toast.add({ type: 'error', title: normalizeAppError(error, 'Los datos de pago no son validos.').message })
@@ -64,7 +69,7 @@ export default function SolicitudCertificadoProcess({ email, catalogs }: Props) 
           activeStep={activeStep}
           steps={STEPS}
           catalogs={catalogs}
-          defaultData={workflow.draft.basicData}
+          defaultData={basicData}
           setActiveStep={setActiveStep}
           handleNext={handleBasicData}
         />
@@ -73,12 +78,12 @@ export default function SolicitudCertificadoProcess({ email, catalogs }: Props) 
           setActiveStep={setActiveStep}
           steps={STEPS}
           handleNext={handlePayment}
-          documentNumber={workflow.draft.basicData?.documentNumber ?? ''}
-          defaultValues={toCertificatePaymentFormValues(workflow.draft.payment)}
+          documentNumber={basicData?.documentNumber ?? ''}
+          defaultValues={toPaymentFormValues(payment)}
           paymentOptions={paymentOptions}
           paymentAttentionText={catalogs.texts.find((item) => item.code === 'TEXTO_1_PAGO')?.content}
         />
-        <Register activeStep={activeStep} steps={STEPS} catalogs={catalogs} setActiveStep={setActiveStep} />
+        <Register activeStep={activeStep} steps={STEPS} catalogs={catalogs} setActiveStep={setActiveStep} solicitud={solicitud} />
       </Stepper>
     </div>
   )
